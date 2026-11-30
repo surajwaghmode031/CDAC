@@ -98,24 +98,35 @@ Practiced creating collections, adding and removing elements, and comparing coll
                            |
                        Collection
                            |
-         +-----------------+------------------+
-         |                 |                  |
-        List              Set               Queue
-         |                 |                  |
-  +------+------+     +----+-----+       +----+------+
-  |      |      |     |          |       |           |
-ArrayList LinkedList Vector  HashSet  SortedSet   PriorityQueue
-                              |          |
-                        LinkedHashSet  TreeSet
+         +-----------------------------------------+---------------------------------------+
+         |                                         |                                       |
+        List                                      Set                                    Queue
+         |                                        |                                       |
+  +-----------+----------+          +---------------+------------+                    +-----------------+
+  |           |          |          |              |             |                    |                 |
+ArrayList LinkedList  Vector     HashSet    LinkedHashSet     SortedSet        PriorityQueue          Deque
+(Class)    (Class)    (Class)   (Class)         (Class)           |              (Class)                |
+                          |                                   TreeSet                         +------------------+
+                        Stack                                 (Class)                         |                  |
+                      (Class)                                                             ArrayDeque          LinkedList
+                                                                                           (Class)              (Class)
 
 
-            Map  (separate hierarchy, does not extend Collection)
-             |
-   +---------+-----------+
-   |         |           |
-HashMap   TreeMap   Hashtable
-   |
-LinkedHashMap
+
+                           Map     (separate hierarchy, does not extend Collection)
+                        (Interface)
+                             |
+          +------------------+------------------+
+          |                  |                  |
+          |                  |                  |
+       HashMap            SortedMap         Hashtable
+          |              (Interface)             |
+          |                  |                   |
+    LinkedHashMap       NavigableMap         Properties
+                        (Interface)
+                             |
+                             |
+                          TreeMap
 ```
 
 - `Iterable` is the root interface of `Collection`. It is in the `java.lang` package.
