@@ -493,6 +493,506 @@ System.out.println(b.size());
 
 The same set with a class that overrides nothing keeps both of the first two objects, so its size would be 2 after those two adds.
 
+
+# 6. Memory Representation of HashSet
+
+`HashSet` internally uses `HashMap` to store elements.
+
+- HashSet elements are stored as keys of HashMap.
+- All keys have the same dummy value called `PRESENT`.
+- HashMap uses an array of buckets.
+- Each bucket stores a reference to a node.
+- Multiple elements can be stored in the same bucket using a linked list.
+
+### Initial Memory Representation
+
+```text
+HashSet
+   |
+   v
+HashMap
+   |
+   v
+Node[] table (Array)
+   |
+   +---- Bucket 0  ---> null
+   |
+   +---- Bucket 1  ---> null
+   |
+   +---- Bucket 2  ---> null
+   |
+   +---- Bucket 3  ---> null
+   |
+   +---- Bucket 4  ---> Node
+   |                     |
+   |                     +-- hash
+   |                     +-- key = "ABC"
+   |                     +-- value = PRESENT
+   |                     +-- next = null
+   |
+   +---- Bucket 5  ---> null
+   |
+   +---- ...
+   |
+   +---- Bucket 15 ---> null
+```
+
+### Memory Representation After Collision
+
+Suppose three different objects get the same bucket index.
+
+```text
+Bucket 4
+   |
+   v
++------------------+
+| key = Emp1       |
+| value = PRESENT  |
+| next             |
++------------------+
+        |
+        v
++------------------+
+| key = Emp2       |
+| value = PRESENT  |
+| next             |
++------------------+
+        |
+        v
++------------------+
+| key = Emp3       |
+| value = PRESENT  |
+| next = null      |
++------------------+
+```
+
+This mechanism is called Separate Chaining.
+
+# 7. Internal Working of Hashing
+
+Hashing is the process of converting an object into an integer called a hash code using the `hashCode()` method.
+
+The hash code is used to calculate the bucket index where the object will be stored.
+
+### Steps of Internal Working
+
+1. Create a HashSet object.
+2. Call the `add(element)` method.
+3. JVM calls the element's `hashCode()` method.
+4. HashMap applies its internal hash function.
+5. Calculate the bucket index.
+6. Check whether the bucket is empty or occupied.
+7. If the bucket is empty, insert the element.
+8. If the bucket is occupied, compare elements using `equals()`.
+9. If `equals()` returns true, the element is considered a duplicate and is not inserted.
+10. If `equals()` returns false, insert the element into the same bucket.
+11. Return true if inserted, otherwise return false.
+
+### Example
+
+```java
+HashSet<Integer> hs = new HashSet<>();
+
+hs.add(10);
+hs.add(20);
+hs.add(30);
+hs.add(10);
+```
+
+Assume:
+
+```text
+Capacity = 16
+
+Bucket Index = hashCode % capacity
+```
+
+| Element | Hash Code | Bucket Index |
+|---|---|---|
+| 10 | 10 | 10 |
+| 20 | 20 | 4 |
+| 30 | 30 | 14 |
+| 10 | 10 | 10 |
+
+### Memory Representation
+
+```text
+Hash Table (Capacity = 16)
+
+Bucket 0  ---> null
+
+Bucket 1  ---> null
+
+Bucket 2  ---> null
+
+Bucket 3  ---> null
+
+Bucket 4  ---> 20 ---> null
+
+Bucket 5  ---> null
+
+Bucket 6  ---> null
+
+Bucket 7  ---> null
+
+Bucket 8  ---> null
+
+Bucket 9  ---> null
+
+Bucket 10 ---> 10 ---> null
+
+Bucket 11 ---> null
+
+Bucket 12 ---> null
+
+Bucket 13 ---> null
+
+Bucket 14 ---> 30 ---> null
+
+Bucket 15 ---> null
+```
+
+When `hs.add(10)` is executed again:
+
+- Hash code is calculated.
+- Bucket index 10 is identified.
+- Existing element 10 is compared using `equals()`.
+- `equals()` returns true.
+- Duplicate element is rejected.
+- `add()` returns false.
+
+Output:
+
+```text
+[10, 20, 30]
+```
+
+Note: The modulo calculation is used only for understanding. Java HashMap internally uses hash spreading and bitwise operations to calculate the bucket index.
+
+# 8. Flowchart – Internal Working of Hashing
+
+```text
+              START
+                |
+                v
+          Create HashSet
+                |
+                v
+          Call add(element)
+                |
+                v
+          Call hashCode()
+                |
+                v
+       Apply Internal Hash Function
+                |
+                v
+        Calculate Bucket Index
+                |
+                v
+          Is Bucket Empty?
+             /       \
+           Yes        No
+            |          |
+            v          v
+       Insert Node   Call equals()
+            |          |
+            |          v
+            |     Is Element Equal?
+            |        /       \
+            |      Yes        No
+            |       |          |
+            |       v          v
+            |   Duplicate   Insert into
+            |    Found      Same Bucket
+            |       |          |
+            v       v          v
+          Return  Return     Return
+           true   false      true
+             \      |         /
+              \     |        /
+                   END
+```
+
+# 9. Collision Handling
+
+Collision occurs when two or more different objects get the same bucket index.
+
+Example:
+
+```text
+Emp1.hashCode() = 100
+Emp2.hashCode() = 100
+Emp3.hashCode() = 100
+
+Capacity = 16
+
+Bucket Index = 100 % 16 = 4
+```
+
+All three objects get the same bucket index.
+
+### Memory Representation
+
+```text
+Bucket 4
+   |
+   v
+ Emp1
+   |
+   v
+ Emp2
+   |
+   v
+ Emp3
+   |
+   v
+ null
+```
+
+### Collision Handling in Java
+
+- Java uses Separate Chaining to handle collisions.
+- Multiple elements are stored in the same bucket using a linked list.
+- Java 8 and later can convert a long linked list into a Red-Black Tree.
+- Tree conversion is considered when a bucket has at least 8 nodes and the table capacity is at least 64.
+- If the table is smaller, resizing may happen instead.
+
+### Flowchart – Collision Handling
+
+```text
+             START
+               |
+               v
+       Calculate Bucket Index
+               |
+               v
+       Is Bucket Occupied?
+           /         \
+         No           Yes
+         |             |
+         v             v
+    Insert Node     Call equals()
+         |             |
+         |             v
+         |       Element Equal?
+         |         /       \
+         |       Yes        No
+         |        |          |
+         |        v          v
+         |    Reject      Insert Node
+         |    Duplicate   in Same Bucket
+         |        |          |
+         v        v          v
+              Check Bucket
+              Treeification
+                   |
+                   v
+                  END
+```
+
+# 10. Rehashing
+
+Rehashing is the process of increasing the capacity of the hash table and redistributing existing elements into the new bucket array.
+
+### Default HashSet Configuration
+
+```text
+Initial Capacity = 16
+
+Load Factor = 0.75
+
+Threshold = Capacity * Load Factor
+
+Threshold = 16 * 0.75
+
+Threshold = 12
+```
+
+When the 13th element is added, the size exceeds the threshold and the capacity is increased.
+
+### Steps of Rehashing
+
+1. Create a new bucket array.
+2. Double the previous capacity.
+3. Recalculate bucket indexes for existing elements.
+4. Move existing nodes into the new buckets.
+5. Update the threshold.
+
+### Memory Representation
+
+```text
+Before Rehashing:
+
+Capacity = 16
+Threshold = 12
+
+Bucket Array
++----------------+
+| 0              |
+| 1              |
+| 2              |
+| ...            |
+| 15             |
++----------------+
+
+
+          |
+          | Rehashing
+          v
+
+
+After Rehashing:
+
+Capacity = 32
+Threshold = 24
+
+Bucket Array
++----------------+
+| 0              |
+| 1              |
+| 2              |
+| ...            |
+| 31             |
++----------------+
+```
+
+### Capacity and Threshold
+
+```text
+Capacity     Load Factor     Threshold
+
+16           0.75             12
+
+32           0.75             24
+
+64           0.75             48
+
+128          0.75             96
+
+256          0.75             192
+```
+
+### Flowchart – Rehashing
+
+```text
+             START
+               |
+               v
+          Add Element
+               |
+               v
+       Check Size and Threshold
+               |
+               v
+       Size Exceeds Threshold?
+            /       \
+          No         Yes
+          |           |
+          v           v
+     Continue     Create New Array
+      Normally         |
+                      v
+               Double Capacity
+                      |
+                      v
+              Recalculate Bucket
+                   Indexes
+                      |
+                      v
+                Move Existing
+                    Nodes
+                      |
+                      v
+               Update Threshold
+                      |
+                      v
+                     END
+```
+
+# 11. Complete Flowchart – Hashing Process
+
+```text
+                  START
+                    |
+                    v
+               Create HashSet
+                    |
+                    v
+               Call add(e)
+                    |
+                    v
+                hashCode()
+                    |
+                    v
+           Internal Hash Function
+                    |
+                    v
+              Bucket Index
+                    |
+                    v
+              Check Bucket
+                    |
+           +--------+--------+
+           |                 |
+         Empty             Occupied
+           |                 |
+           v                 v
+       Insert Node         equals()
+           |                 |
+           |            +----+----+
+           |            |         |
+           |           true      false
+           |            |         |
+           |            v         v
+           |        Duplicate  Collision
+           |        Rejected   Handling
+           |            |         |
+           v            v         v
+        Return true  Return false Insert Node
+                                  |
+                                  v
+                             Return true
+```
+
+# 12. Important Interview Questions
+
+1. What is hashing?
+   - Hashing is the process of converting an object into an integer hash code using `hashCode()`.
+
+2. Which method generates the hash code?
+   - `hashCode()`.
+
+3. Which method checks duplicates in HashSet?
+   - `equals()`.
+
+4. What is a bucket?
+   - A bucket is one position in the hash table array.
+
+5. What is collision?
+   - Collision occurs when different objects get the same bucket index.
+
+6. How does Java handle collisions?
+   - Using Separate Chaining with linked lists and Red-Black Tree conversion when eligible.
+
+7. What is rehashing?
+   - Increasing the capacity of the hash table and redistributing existing entries.
+
+8. What is the default load factor?
+   - 0.75.
+
+9. What is the default initial capacity?
+   - 16.
+
+10. What is the default threshold?
+    - 12.
+
+11. What is the internal data structure of HashSet?
+    - HashMap.
+
+12. How does HashSet detect duplicate elements?
+    - It uses `hashCode()` to identify the bucket and `equals()` to check equality within that bucket.
+
 ### d. Mistakes and Good Practice
 
 - Never override only one of the two methods.
