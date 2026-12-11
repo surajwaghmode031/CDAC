@@ -1,223 +1,57 @@
-
-# Day 17 – Core Java
+# Day 17 – Core Java (File Handling)
 
 ## Topics Covered
 
-1. Functional Stream
-2. File Handling
-3. Difference Between File Stream and Functional Stream
-4. Types of I/O Streams
-   - Node Streams (Device Handlers)
+// this below numbering is for point +1
+
+1. File Handling
+2. Difference Between File Stream and Functional Stream
+3. Types of I/O Streams
+   - Node Streams (Device Handling Streams)
    - Buffering Streams
    - Conversion / Filtering Streams
-5. What is a Pipe?
-6. java.io Package
-7. Binary Data Streams
-   - Classes, Constructors and Methods
-8. Character Data Streams
-   - Classes, Constructors and Methods
-9. Chaining of I/O Streams
-10. Reading Data from a Text File
-11. Copying a Text File
-12. Why PrintWriter Instead of BufferedWriter?
-13. Try-With-Resources
-14. Reading and Writing Binary Data
-15. DataOutputStream
-16. DataInputStream
-17. File Class and File Validation
-18. Storing and Restoring Product Details
-19. Need for Object Streams and Persistence
-20. Serialization and Deserialization
-21. ObjectOutputStream
-22. ObjectInputStream
-23. Serializable Interface
-24. Product Serialization and Deserialization
-25. Object Graph
-26. transient Keyword
-27. Serialization and Inheritance
-28. serialVersionUID
-29. ClassNotFoundException During Deserialization
-30. JAR File Creation and Usage
-31. Data Streams vs Object Streams
-32. Additional Important I/O Concepts
-33. Important Interview Questions
-34. Quick Revision
-35. Learning Outcomes
+4. What Is a Pipe?
+5. java.io Package
+6. Binary Data Streams
+   - Class Hierarchy
+   - Constructors
+   - Important Methods
+7. Character Data Streams
+   - Class Hierarchy
+   - Constructors
+   - Important Methods
+8. Chaining of I/O Streams
+9. Reading Data from a Text File
+10. Copying a Text File Using Buffering
+11. Why PrintWriter Instead of BufferedWriter?
+12. Try-With-Resources
+13. Reading and Writing Binary Data
+14. DataOutputStream (DOS)
+15. DataInputStream (DIS)
+16. File Class and File Validation
+17. Complete Example: Storing and Restoring Product Details
+18. Need for Object Streams and Persistence
+19. Serialization and Deserialization
+20. ObjectOutputStream (OOS)
+21. ObjectInputStream (OIS)
+22. Serializable Interface
+23. Complete Example: Product Serialization and Deserialization
+24. Object Graph
+25. transient Keyword
+26. Serialization and Inheritance
+27. serialVersionUID
+28. ClassNotFoundException During Deserialization
+29. JAR File Creation and Usage
+30. Data Streams vs Object Streams
+31. Additional Important I/O Concepts
+32. Important Interview Questions
+33. Quick Revision
+34. Learning Outcomes
 
-
----
-
-## 1. Functional Stream
-
-A functional stream is a sequence of elements that supports
-functional-style operations for processing data.
-
-- Introduced in Java 8.
-- Available in java.util.stream package.
-- Does not store data.
-- Supports lambda expressions and method references.
-- Supports internal iteration.
-- Supports sequential and parallel processing.
-- Cannot be reused after a terminal operation.
-- Intermediate operations are lazy.
-
-
-### a. Sources of Functional Streams
-
-- Collection
-- Array
-- File
-- Generator functions
-
-```java
-list.stream();
-
-list.parallelStream();
-
-Arrays.stream(array);
-
-Stream.of(10, 20, 30);
-
-br.lines();
-```
-
-
-### b. Functional Stream Pipeline
-
-```
-          Data Source
-      (Collection / Array)
-                |
-                v
-            stream()
-                |
-                v
-            filter()
-                |
-                v
-              map()
-                |
-                v
-            sorted()
-                |
-                v
-            collect()
-                |
-                v
-              Result
-```
-
-
-### c. Important Functional Stream Methods
-
-| Intermediate Operations | Terminal Operations |
-|---|---|
-| filter() | forEach() |
-| map() | collect() |
-| flatMap() | reduce() |
-| sorted() | count() |
-| distinct() | min() |
-| limit() | max() |
-| skip() | findFirst() |
-| peek() | anyMatch() |
-| mapToInt() | allMatch() |
-| mapToDouble() | noneMatch() |
-
-Primitive streams such as IntStream and DoubleStream
-also provide sum() and average() methods.
-
-
-### d. Example
-
-```java
-import java.util.Arrays;
-import java.util.List;
-import java.util.stream.Collectors;
-
-public class FunctionalStreamDemo {
-
-    public static void main(String[] args) {
-
-        List<Integer> list =
-                Arrays.asList(10, 15, 20, 25, 30);
-
-        List<Integer> result = list.stream()
-                .filter(n -> n % 2 == 0)
-                .map(n -> n * n)
-                .collect(Collectors.toList());
-
-        System.out.println(result);
-    }
-}
-```
-
-Output:
-
-```
-[100, 400, 900]
-```
-
-
-### e. Internal Working
-
-```
-Original Collection
-
-[10, 15, 20, 25, 30]
-
-          |
-          | filter(n -> n % 2 == 0)
-          v
-
-[10, 20, 30]
-
-          |
-          | map(n -> n * n)
-          v
-
-[100, 400, 900]
-
-          |
-          | collect(Collectors.toList())
-          v
-
-New Collection
-```
-
-This diagram represents the logical transformation.
-
-Internally, stream operations can process elements
-one by one without creating intermediate collections.
-
-
-### f. Example Using sum() and average()
-
-```java
-List<Integer> list = Arrays.asList(10, 20, 30, 40);
-
-int sum = list.stream()
-              .mapToInt(Integer::intValue)
-              .sum();
-
-double average = list.stream()
-                     .mapToInt(Integer::intValue)
-                     .average()
-                     .orElse(0.0);
-
-System.out.println(sum);
-
-System.out.println(average);
-```
-
-Output:
-
-```
-100
-25.0
-```
 
 
 ---
+
 
 ## 2. File Handling
 
