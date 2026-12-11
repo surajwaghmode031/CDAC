@@ -7,25 +7,42 @@
 2. File Handling
 3. Difference Between File Stream and Functional Stream
 4. Types of I/O Streams
-   - Node Streams (Device Handling Streams)
+   - Node Streams (Device Handlers)
    - Buffering Streams
    - Conversion / Filtering Streams
 5. What is a Pipe?
 6. java.io Package
-   - Binary Data Streams
-   - Character Data Streams
+7. Binary Data Streams
    - Classes, Constructors and Methods
-7. Chaining of I/O Streams
-8. Reading Data from a Text File
-9. Copying a Text File Using Buffering
-10. Why PrintWriter Instead of BufferedWriter?
-11. Reading and Writing Binary Data
-12. DataOutputStream and DataInputStream
-13. Storing and Restoring Product Details
-14. Serialization and Deserialization
-15. ObjectOutputStream and ObjectInputStream
-16. Serializable Interface
-17. Important Interview Questions
+8. Character Data Streams
+   - Classes, Constructors and Methods
+9. Chaining of I/O Streams
+10. Reading Data from a Text File
+11. Copying a Text File
+12. Why PrintWriter Instead of BufferedWriter?
+13. Try-With-Resources
+14. Reading and Writing Binary Data
+15. DataOutputStream
+16. DataInputStream
+17. File Class and File Validation
+18. Storing and Restoring Product Details
+19. Need for Object Streams and Persistence
+20. Serialization and Deserialization
+21. ObjectOutputStream
+22. ObjectInputStream
+23. Serializable Interface
+24. Product Serialization and Deserialization
+25. Object Graph
+26. transient Keyword
+27. Serialization and Inheritance
+28. serialVersionUID
+29. ClassNotFoundException During Deserialization
+30. JAR File Creation and Usage
+31. Data Streams vs Object Streams
+32. Additional Important I/O Concepts
+33. Important Interview Questions
+34. Quick Revision
+35. Learning Outcomes
 
 
 ---
@@ -36,42 +53,62 @@ A functional stream is a sequence of elements that supports
 functional-style operations for processing data.
 
 - Introduced in Java 8.
-- Available in the java.util.stream package.
+- Available in java.util.stream package.
 - Does not store data.
-- Processes data from collections, arrays, files, etc.
 - Supports lambda expressions and method references.
 - Supports internal iteration.
 - Supports sequential and parallel processing.
-- A stream cannot be reused after a terminal operation.
+- Cannot be reused after a terminal operation.
+- Intermediate operations are lazy.
 
 
-### a. Functional Stream Pipeline
+### a. Sources of Functional Streams
 
-```
-       Data Source
-   (Collection / Array)
-              |
-              v
-          stream()
-              |
-              v
-          filter()
-              |
-              v
-            map()
-              |
-              v
-          sorted()
-              |
-              v
-          collect()
-              |
-              v
-           Result
+- Collection
+- Array
+- File
+- Generator functions
+
+```java
+list.stream();
+
+list.parallelStream();
+
+Arrays.stream(array);
+
+Stream.of(10, 20, 30);
+
+br.lines();
 ```
 
 
-### b. Types of Stream Operations
+### b. Functional Stream Pipeline
+
+```
+          Data Source
+      (Collection / Array)
+                |
+                v
+            stream()
+                |
+                v
+            filter()
+                |
+                v
+              map()
+                |
+                v
+            sorted()
+                |
+                v
+            collect()
+                |
+                v
+              Result
+```
+
+
+### c. Important Functional Stream Methods
 
 | Intermediate Operations | Terminal Operations |
 |---|---|
@@ -83,13 +120,14 @@ functional-style operations for processing data.
 | limit() | max() |
 | skip() | findFirst() |
 | peek() | anyMatch() |
+| mapToInt() | allMatch() |
+| mapToDouble() | noneMatch() |
 
-Intermediate operations are lazy.
+Primitive streams such as IntStream and DoubleStream
+also provide sum() and average() methods.
 
-Terminal operations trigger the processing of the stream pipeline.
 
-
-### c. Example
+### d. Example
 
 ```java
 import java.util.Arrays;
@@ -113,93 +151,120 @@ public class FunctionalStreamDemo {
 }
 ```
 
-**Output:**
+Output:
 
 ```
 [100, 400, 900]
 ```
 
 
-### d. Internal Working
+### e. Internal Working
 
 ```
-Original List
+Original Collection
 
 [10, 15, 20, 25, 30]
+
           |
           | filter(n -> n % 2 == 0)
           v
+
 [10, 20, 30]
+
           |
           | map(n -> n * n)
           v
+
 [100, 400, 900]
+
           |
           | collect(Collectors.toList())
           v
-New List
+
+New Collection
 ```
 
-The original list is not modified by these operations.
+This diagram represents the logical transformation.
+
+Internally, stream operations can process elements
+one by one without creating intermediate collections.
+
+
+### f. Example Using sum() and average()
+
+```java
+List<Integer> list = Arrays.asList(10, 20, 30, 40);
+
+int sum = list.stream()
+              .mapToInt(Integer::intValue)
+              .sum();
+
+double average = list.stream()
+                     .mapToInt(Integer::intValue)
+                     .average()
+                     .orElse(0.0);
+
+System.out.println(sum);
+
+System.out.println(average);
+```
+
+Output:
+
+```
+100
+25.0
+```
 
 
 ---
 
 ## 2. File Handling
 
-File handling is the process of creating, reading, writing,
-updating, deleting and managing files using a Java application.
+File handling is the process of creating, reading,
+writing, updating, deleting and managing files
+using a Java application.
 
-Java provides the java.io package for traditional input and
-output operations.
+Java provides:
 
-Java also provides java.nio and java.nio.file packages for
-additional I/O and file management operations.
+- java.io
+- java.nio
+- java.nio.file
 
 
-### a. Which Types of Devices Are Supported by Java I/O?
+### a. Which Types of I/O Are Supported by Java?
 
 ```
-                         Console I/O
-                     System.in / System.out
-                               |
-                               |
-   Server-Side Streams         |          File Streams
-   Servlet / JSP               |       Character / Binary
-              \                |                /
-               \               |               /
-                +-----------------------------+
-                |      Java Application       |
-                +-----------------------------+
-               /               |               \
-              /                |                \
-     Socket-Based          Memory-Based       Piped Streams
-        Streams               Streams         Between Threads
+                       Console I/O
+                   System.in / System.out
+                             |
+                             |
+  Server-Side Streams        |         File Streams
+     Servlet / JSP           |       Binary / Character
+              \              |              /
+               \             |             /
+                +-------------------------+
+                |    Java Application     |
+                +-------------------------+
+               /             |             \
+              /              |              \
+       Socket-Based      Memory-Based     Piped Streams
+          Streams           Streams       Between Threads
 ```
-
-
-Java applications can communicate with:
-
-- Console devices
-- Disk storage devices
-- Memory
-- Network interfaces
-- Other threads using pipes
-- Server-side input and output streams
 
 
 ### b. What Is a Stream in Java I/O?
 
-A stream is a data transfer medium between a Java application
-and a data source or data destination.
+A stream is a data transfer medium between a Java
+application and a data source or data destination.
 
-A stream represents a sequence of data flowing in a direction.
+It represents a sequence of data flowing in a direction.
 
 
 ### c. Data Source
 
-A data source is the location from which a Java application
-receives or reads data.
+A data source is the location from which a Java
+application reads or receives data.
 
 Examples:
 
@@ -209,20 +274,19 @@ Examples:
 - Network connection
 - Another thread
 
-
 ```
-   Data Source
-        |
-        | Input Stream
-        v
- Java Application
+     Data Source
+          |
+          | Input Stream
+          v
+    Java Application
 ```
 
 
 ### d. Data Sink
 
-A data sink is the destination where a Java application
-writes or sends data.
+A data sink is the destination where a Java
+application writes or sends data.
 
 Examples:
 
@@ -231,13 +295,12 @@ Examples:
 - Memory
 - Network connection
 
-
 ```
- Java Application
-        |
-        | Output Stream
-        v
-     Data Sink
+    Java Application
+          |
+          | Output Stream
+          v
+       Data Sink
 ```
 
 
@@ -262,15 +325,16 @@ Examples:
 | Introduced | Java 1.0 onwards | Java 8 |
 | Data | Bytes or characters | Elements or primitive values |
 | Operations | read(), write() | filter(), map(), reduce() |
-| Source | File or other I/O device | Collection, array, file, etc. |
+| Source | File or I/O device | Collection, array, file, etc. |
 | Lambda support | Not its primary purpose | Yes |
-| Lazy processing | Not a general feature | Intermediate operations are lazy |
+| Lazy processing | Not a general feature | Supported |
 | Parallel processing | Not directly supported | Supported |
-| Exceptions | Mainly IOException | Depends on operation |
-| Resource closing | Usually required | Required for resource-backed streams |
-| Examples | FileInputStream, FileReader | Stream, IntStream, LongStream |
+| Exceptions | IOException | Depends on operation |
+| Closing | Usually required | Required for resource-backed streams |
+| Examples | FileReader, FileInputStream | Stream, IntStream |
 
-**Memory Trick:**
+
+### Memory Trick
 
 ```
 File Stream       --> Transfer Data
@@ -281,25 +345,24 @@ Functional Stream --> Process Data
 
 ### Connection Between File Stream and Functional Stream
 
-BufferedReader provides the lines() method, which converts
-the lines read from a character stream into a functional
-Stream<String>.
+BufferedReader provides the lines() method, which
+returns a functional Stream<String>.
 
 ```
-Text File
-    |
-    v
-FileReader
-    |
-    v
-BufferedReader
-    |
-    | lines()
-    v
-Stream<String>
-    |
-    v
-filter() / map() / forEach()
+        Text File
+             |
+             v
+        FileReader
+             |
+             v
+      BufferedReader
+             |
+             | lines()
+             v
+      Stream<String>
+             |
+             v
+ filter() / map() / forEach()
 ```
 
 Example:
@@ -314,69 +377,68 @@ try (BufferedReader br =
 }
 ```
 
-This example combines traditional Java I/O with Java 8
-functional programming.
-
 
 ---
 
 ## 4. Types of I/O Streams
 
-Based on functionality, I/O streams can be classified as:
+Based on functionality:
 
 ```
                          I/O Streams
                               |
-              +---------------+----------------+
-              |                                |
-         Node Streams                  Processing Streams
-      (Device Handlers)                (Wrapper Streams)
-                                               |
-                         +---------------------+------------------+
-                         |                     |                  |
-                  Buffering Streams      Conversion Streams   Other Filters
+              +---------------+---------------+
+              |                               |
+         Node Streams                 Processing Streams
+       (Device Handlers)               (Wrapper Streams)
+                                              |
+                         +--------------------+----------------+
+                         |                    |                |
+                  Buffering Streams    Conversion Streams  Other Filters
 ```
 
 
 ### a. Node Streams (Device Handling Streams)
 
-Node streams act as a direct bridge between a Java application
-and a data source or destination.
+Node streams are directly connected to a data
+source or data destination.
 
-- Directly connected to the source or destination.
-- Responsible for transferring data.
-- Also called device handling streams.
-- A processing stream is not compulsory.
-- A node stream is required at the underlying endpoint
-  of a traditional I/O stream chain.
+- Act as device handlers.
+- Responsible for actual data transfer.
+- Can work independently.
+- Buffering and conversion streams are optional.
 
 
 ### b. How Do Node Streams Act as Device Handlers?
 
-Node streams handle three important types of devices.
+Node streams handle three important types of devices:
+
+1. Disk Storage Devices
+2. Memory as a Device
+3. Network Interface
 
 
 #### 1. Disk Storage Devices
 
-Streams such as FileInputStream and FileWriter interact
-with the operating system's file system to read and write
-data stored on HDDs and SSDs.
+Node streams such as FileInputStream and
+FileOutputStream communicate with the operating
+system to access files stored on HDDs and SSDs.
 
 ```
-            Java Application
-                    |
-                    v
-               Node Stream
-                    |
-                    v
+           Java Application
+                   |
+                   v
+              Node Stream
+                   |
+                   v
            Operating System
-                    |
-                    v
-               File System
-                    |
-                    v
-            Disk Storage Device
-                (HDD / SSD)
+                   |
+                   v
+              File System
+                   |
+                   v
+          Disk Storage Device
+               HDD / SSD
 ```
 
 | Binary Streams | Character Streams |
@@ -390,35 +452,31 @@ Example:
 FileInputStream in =
         new FileInputStream("data.bin");
 
-FileWriter out =
-        new FileWriter("data.txt");
+FileOutputStream out =
+        new FileOutputStream("output.bin");
 ```
-
-FileInputStream reads bytes from a file.
-
-FileWriter writes characters to a file.
 
 
 #### 2. Memory as a Device
 
-ByteArrayInputStream and CharArrayWriter treat blocks
-of RAM as virtual storage devices.
+Memory-based streams treat blocks of memory
+as data sources or destinations.
 
-Instead of storing data in a physical file, data is
-read from or written to arrays in memory.
+Instead of accessing physical files, these streams
+read and write data using arrays or strings in memory.
 
 ```
-             Java Application
-                     |
-                     v
-                Node Stream
-                     |
-                     v
-                Heap Memory
-                     |
-           +---------+---------+
-           |                   |
-        byte[]              char[]
+          Java Application
+                  |
+                  v
+             Node Stream
+                  |
+                  v
+              Heap Memory
+                  |
+          +-------+-------+
+          |               |
+       byte[]           char[]
 ```
 
 | Binary Streams | Character Streams |
@@ -430,7 +488,6 @@ Example:
 
 ```java
 import java.io.ByteArrayInputStream;
-import java.io.CharArrayWriter;
 
 public class MemoryStreamDemo {
 
@@ -447,42 +504,28 @@ public class MemoryStreamDemo {
 
             System.out.print((char) value);
         }
-
-        CharArrayWriter out = new CharArrayWriter();
-
-        out.write('J');
-        out.write('A');
-        out.write('V');
-        out.write('A');
-
-        System.out.println();
-        System.out.println(out.toString());
     }
 }
 ```
 
-**Output:**
+Output:
 
 ```
 ABC
-JAVA
 ```
 
 
 #### 3. Network Interface
 
-When working with sockets, the following methods provide
-streams connected to the network connection:
+Socket-based streams communicate through the
+operating system's networking stack and network
+interface to transfer data over a network.
 
 ```java
 socket.getInputStream();
 
 socket.getOutputStream();
 ```
-
-The underlying socket streams communicate through the
-operating system's networking stack and network interface
-to send and receive raw bytes over a network.
 
 ```
          Java Application 1
@@ -519,49 +562,31 @@ to send and receive raw bytes over a network.
          Java Application 2
 ```
 
-Example:
 
-```java
-InputStream in = socket.getInputStream();
+### c. Summary of Device Handling Streams
 
-OutputStream out = socket.getOutputStream();
-```
-
-Here, socket represents an already connected Socket object.
-
-
-### c. Summary of Node Streams
-
-| Device | Data Source / Destination | Stream |
-|---|---|---|
-| Disk Storage Devices | HDD / SSD | FileInputStream, FileWriter |
-| Memory as a Device | RAM | ByteArrayInputStream, CharArrayWriter |
-| Network Interface | Socket connection | Socket input and output streams |
+| Device | Stream |
+|---|---|
+| Disk Storage Devices | FileInputStream, FileOutputStream |
+| Memory as a Device | ByteArrayInputStream, CharArrayWriter |
+| Network Interface | Socket input and output streams |
 
 
 ### d. Buffering Streams
 
-Buffering streams are processing streams that wrap another
-stream and temporarily store data in an internal memory
-array called a buffer.
+Buffering streams temporarily store data in an
+internal memory array called a buffer.
 
 - Improve I/O performance.
-- Reduce calls to the underlying stream.
-- Read or write data in larger blocks.
-- Particularly useful when processing large files.
+- Reduce calls to underlying streams.
+- Transfer data in larger blocks.
+- Wrap another stream.
 - Buffering is optional.
 
 
-### e. Why Do We Need Buffering Streams?
+### e. Why Do We Need Buffering?
 
-Without buffering, repeatedly reading or writing one byte
-or character at a time can cause unnecessary overhead.
-
-Buffering reduces this overhead by transferring data
-in larger blocks.
-
-
-**Without Buffering:**
+Without buffering:
 
 ```
 Java Application
@@ -583,7 +608,7 @@ FileOutputStream
       File
 ```
 
-**With Buffering:**
+With buffering:
 
 ```
 Java Application
@@ -595,7 +620,7 @@ Java Application
        v
 +-----------------------+
 |        Buffer         |
-|   A    B    C    D     |
+|    A    B    C    D   |
 +-----------------------+
        |
        | Block Transfer
@@ -606,13 +631,13 @@ FileOutputStream
       File
 ```
 
-Actual physical disk operations are also affected by
-operating system caching.
+Buffering reduces repeated calls to the underlying
+stream. Actual disk access also depends on OS caching.
 
 
-### f. Classes of Buffering Streams
+### f. Types of Buffering Streams
 
-| Data Type | Input Stream | Output Stream |
+| Data Type | Input | Output |
 |---|---|---|
 | Binary | BufferedInputStream | BufferedOutputStream |
 | Character | BufferedReader | BufferedWriter |
@@ -620,42 +645,33 @@ operating system caching.
 
 ### g. What Is flush()?
 
-The flush() method forces pending buffered output data
-to be passed to the underlying stream.
+flush() forces pending buffered output to be
+passed to the underlying stream.
 
 ```java
 out.flush();
 ```
 
 - Does not close the stream.
-- The stream can still be used after flush().
-- Closing standard buffered output streams also flushes them.
-- flush() does not necessarily guarantee that data has
-  physically reached permanent disk storage.
+- Stream can be used again.
+- Closing standard buffered output streams also
+  flushes pending output.
+- Does not necessarily guarantee permanent disk storage.
 
 
 ### h. Conversion / Filtering Streams
 
-Conversion streams transform data from one representation
-into another representation.
-
-For example:
-
-- Bytes to characters
-- Characters to bytes
-- Primitive values to binary data
-- Binary data to primitive values
-- Objects to serialized binary data
-
+Conversion streams convert data from one
+representation into another.
 
 | Class | Conversion |
 |---|---|
 | InputStreamReader | Bytes to characters |
 | OutputStreamWriter | Characters to bytes |
-| DataOutputStream | Primitive values and strings to binary |
-| DataInputStream | Binary to primitive values and strings |
-| ObjectOutputStream | Objects to serialized binary data |
-| ObjectInputStream | Serialized binary data to objects |
+| DataOutputStream | Primitive values to binary |
+| DataInputStream | Binary to primitive values |
+| ObjectOutputStream | Object state to serialized binary |
+| ObjectInputStream | Serialized binary to objects |
 
 
 ### i. Byte-to-Character Conversion
@@ -698,11 +714,17 @@ BufferedReader br = new BufferedReader(
         new InputStreamReader(System.in));
 ```
 
-System.in is a binary input stream.
+System.in:
 
-InputStreamReader converts bytes into characters.
+Binary input stream.
 
-BufferedReader provides buffering and line-based reading.
+InputStreamReader:
+
+Converts bytes into characters.
+
+BufferedReader:
+
+Provides buffering and line-based reading.
 
 
 ### k. Node Stream vs Processing Stream
@@ -711,8 +733,8 @@ BufferedReader provides buffering and line-based reading.
 |---|---|
 | Directly connected to source or destination | Wraps another stream |
 | Device handling | Additional functionality |
-| Can work independently | Requires an underlying stream |
-| Transfers data | Buffers, converts or processes data |
+| Can work independently | Requires underlying stream |
+| Transfers data | Buffers or converts data |
 | FileInputStream | BufferedInputStream |
 | FileWriter | BufferedWriter |
 
@@ -721,52 +743,51 @@ BufferedReader provides buffering and line-based reading.
 
 ## 5. What Is a Pipe?
 
-A pipe is a communication channel formed by connecting
-an input stream and an output stream.
+A pipe is a communication channel formed by
+connecting an input stream and an output stream.
 
-Java piped streams allow two different threads within
-the same Java program to pass data directly.
+In Java, piped streams allow two threads within
+the same application to exchange data.
 
 - Used for inter-thread communication.
 - One thread writes data.
 - Another thread reads data.
-- Data is temporarily stored in an internal buffer.
+- Uses an internal buffer.
 - No physical file is required.
 - Data is transferred in FIFO order.
 
 
-### a. Internal Working of a Pipe
+### a. Internal Working of Pipe
 
 ```
-         Thread 1
-         Producer
-             |
-             | write()
-             v
-     PipedOutputStream
-             |
-             v
-    +--------------------+
-    |    Pipe Buffer     |
-    |                    |
-    |  A   B   C   D     |
-    +--------------------+
-             |
-             v
-      PipedInputStream
-             |
-             | read()
-             v
-         Thread 2
-         Consumer
+          Thread 1
+          Producer
+              |
+              | write()
+              v
+      PipedOutputStream
+              |
+              v
+     +-------------------+
+     |    Pipe Buffer    |
+     |   A   B   C   D   |
+     +-------------------+
+              |
+              v
+       PipedInputStream
+              |
+              | read()
+              v
+          Thread 2
+          Consumer
 ```
 
-If the pipe buffer is empty, the reader may wait.
+If the buffer is empty, the reader may wait.
 
-If the pipe buffer is full, the writer may wait.
+If the buffer is full, the writer may wait.
 
-Reading and writing should normally be performed by
-different threads to avoid deadlock.
+Reading and writing should normally be performed
+by separate threads to avoid deadlock.
 
 
 ### b. Types of Piped Streams
@@ -777,7 +798,7 @@ different threads to avoid deadlock.
 | Character | PipedReader | PipedWriter |
 
 
-### c. Constructors
+### c. Important Constructors
 
 ```java
 PipedInputStream();
@@ -821,7 +842,7 @@ in.connect(out);
 ```
 
 
-### e. Example of Pipe Using Character Streams
+### e. Example Using Character Pipe
 
 ```java
 import java.io.*;
@@ -875,7 +896,7 @@ public class PipeDemo {
 }
 ```
 
-**Output:**
+Output:
 
 ```
 Hello Java
@@ -889,40 +910,40 @@ Hello Java
 The java.io package provides classes and interfaces
 for input and output operations.
 
-Most I/O operations can throw IOException.
+Most traditional I/O operations can throw IOException.
 
 IOException is a checked exception.
 
 
-### a. Classification Based on Data Type
+### Classification Based on Data Type
 
 ```
-                          java.io
-                             |
-              +--------------+--------------+
-              |                             |
-       Binary Data Streams          Character Data Streams
-          (Byte Streams)                 (Char Streams)
-              |                             |
-       +------+------+               +------+------+
-       |             |               |             |
-  InputStream   OutputStream       Reader        Writer
+                           java.io
+                              |
+              +---------------+---------------+
+              |                               |
+       Binary Data Streams            Character Data Streams
+          (Byte Streams)                  (Char Streams)
+              |                               |
+       +------+------+                 +------+------+
+       |             |                 |             |
+  InputStream   OutputStream         Reader        Writer
 ```
 
 
 ---
 
-## 7. Binary Data Streams (Byte Streams)
+## 7. Binary Data Streams
 
 Binary data streams transfer data in the form of bytes.
 
 - One byte contains 8 bits.
-- Used for binary files.
-- Suitable for images, audio, video, PDF and serialized objects.
+- Used for images, audio, video, PDF and binary files.
+- Used for serialized objects.
 - Can also transfer raw bytes of text files.
 
 
-### a. Binary Stream Hierarchy
+### a. Binary Input Stream Hierarchy
 
 ```
 InputStream (Abstract Class)
@@ -935,13 +956,21 @@ InputStream (Abstract Class)
     |
     +-- ObjectInputStream
     |
+    +-- SequenceInputStream
+    |
     +-- FilterInputStream
             |
             +-- BufferedInputStream
             |
             +-- DataInputStream
+            |
+            +-- PushbackInputStream
+```
 
 
+### b. Binary Output Stream Hierarchy
+
+```
 OutputStream (Abstract Class)
     |
     +-- FileOutputStream
@@ -961,67 +990,71 @@ OutputStream (Abstract Class)
             +-- PrintStream
 ```
 
-This diagram shows the important classes, not every
-class in the complete hierarchy.
+These diagrams show the important classes,
+not every class in java.io.
 
 
-### b. Important Binary Stream Classes
+### c. Important Binary Stream Classes
 
-| Purpose | Binary Input Stream | Binary Output Stream |
+| Purpose | Input | Output |
 |---|---|---|
 | File | FileInputStream | FileOutputStream |
 | Memory | ByteArrayInputStream | ByteArrayOutputStream |
 | Pipe | PipedInputStream | PipedOutputStream |
-| Buffer | BufferedInputStream | BufferedOutputStream |
-| Primitive Data | DataInputStream | DataOutputStream |
+| Buffering | BufferedInputStream | BufferedOutputStream |
+| Primitive data | DataInputStream | DataOutputStream |
 | Object | ObjectInputStream | ObjectOutputStream |
 
 
-### c. InputStream Class
+### d. InputStream Class
 
-InputStream is an abstract superclass of binary input streams.
+InputStream is the abstract superclass of
+binary input streams.
 
 Important methods:
 
 | Method | Description |
 |---|---|
-| int read() | Reads one byte, returns 0 to 255 or -1 at EOF |
+| int read() | Reads one byte or returns -1 |
 | int read(byte[] b) | Reads bytes into an array |
 | int read(byte[] b, int off, int len) | Reads up to len bytes |
-| long skip(long n) | Attempts to skip n bytes |
+| long skip(long n) | Attempts to skip bytes |
 | int available() | Estimates bytes readable without blocking |
-| void close() | Closes the stream |
-| void mark(int limit) | Marks the current position if supported |
-| void reset() | Returns to a marked position if supported |
+| void close() | Closes stream |
+| void mark(int limit) | Marks current position if supported |
+| void reset() | Returns to marked position if supported |
 | boolean markSupported() | Checks mark/reset support |
 
 
-### d. Why Does read() Return int Instead of byte?
+### e. Why Does read() Return int Instead of byte?
 
-A byte in Java has a range from -128 to 127.
+Java byte range:
+
+-128 to 127
 
 InputStream.read() must represent:
 
 - All 256 possible byte values (0 to 255).
-- The special value -1 for EOF.
+- -1 to indicate EOF.
 
 Therefore, read() returns int.
 
 
-### e. OutputStream Class
+### f. OutputStream Class
 
-OutputStream is an abstract superclass of binary output streams.
+OutputStream is the abstract superclass of
+binary output streams.
 
 | Method | Description |
 |---|---|
-| void write(int b) | Writes the lowest 8 bits |
-| void write(byte[] b) | Writes the entire byte array |
-| void write(byte[] b, int off, int len) | Writes len bytes from offset |
+| void write(int b) | Writes lowest 8 bits |
+| void write(byte[] b) | Writes entire byte array |
+| void write(byte[] b, int off, int len) | Writes part of array |
 | void flush() | Flushes pending output |
-| void close() | Closes the stream |
+| void close() | Closes stream |
 
 
-### f. FileInputStream
+### g. FileInputStream (FIS)
 
 Used to read binary data from a file.
 
@@ -1052,7 +1085,7 @@ void close();
 ```
 
 
-### g. FileOutputStream
+### h. FileOutputStream (FOS)
 
 Used to write binary data into a file.
 
@@ -1070,26 +1103,36 @@ FileOutputStream(File file, boolean append);
 FileOutputStream(FileDescriptor fdObj);
 ```
 
-Example:
+Important methods:
+
+```java
+void write(int b);
+
+void write(byte[] b);
+
+void write(byte[] b, int off, int len);
+
+void close();
+```
+
+Overwrite mode:
 
 ```java
 FileOutputStream out =
         new FileOutputStream("data.bin");
 ```
 
-- Creates the file if it does not exist.
-- Truncates an existing file.
+Append mode:
 
 ```java
 FileOutputStream out =
         new FileOutputStream("data.bin", true);
 ```
 
-- Creates the file if it does not exist.
-- Appends data to an existing file.
+Both can create the file if it does not exist.
 
 
-### h. BufferedInputStream
+### i. BufferedInputStream (BIS)
 
 Used to read binary data in a buffered manner.
 
@@ -1120,7 +1163,7 @@ void close();
 ```
 
 
-### i. BufferedOutputStream
+### j. BufferedOutputStream (BOS)
 
 Used to write binary data in a buffered manner.
 
@@ -1144,20 +1187,8 @@ void flush();
 void close();
 ```
 
-write(byte[] b, int off, int len):
 
-Writes len bytes from the specified byte array,
-starting at the given offset.
-
-write(int b):
-
-Writes the lowest 8 bits of the specified value
-to the buffered output stream.
-
-Both methods work with binary data.
-
-
-### j. Memory Stream Constructors and Methods
+### k. Memory-Based Binary Streams
 
 | Class | Constructor | Important Methods |
 |---|---|---|
@@ -1167,7 +1198,33 @@ Both methods work with binary data.
 | ByteArrayOutputStream | ByteArrayOutputStream(int size) | reset(), writeTo(), toString() |
 
 
-### k. Example: Copying a Binary File
+### l. Example: Copying a Binary File
+
+Chain of I/O streams:
+
+```
+          Source Binary File
+                   |
+                   v
+           FileInputStream
+                   |
+                   v
+         BufferedInputStream
+                   |
+                   v
+           Java Application
+                   |
+                   v
+         BufferedOutputStream
+                   |
+                   v
+           FileOutputStream
+                   |
+                   v
+        Destination Binary File
+```
+
+Program:
 
 ```java
 import java.io.*;
@@ -1179,11 +1236,11 @@ public class CopyBinaryFile {
 
         try (Scanner sc = new Scanner(System.in)) {
 
-            System.out.println("Enter source file name:");
+            System.out.println("Enter source file name");
 
             String srcFile = sc.nextLine();
 
-            System.out.println("Enter destination file name:");
+            System.out.println("Enter destination file name");
 
             String destFile = sc.nextLine();
 
@@ -1218,36 +1275,10 @@ public class CopyBinaryFile {
 Always use different source and destination files.
 
 
-### l. Chain of Binary I/O Streams
+### m. Why Use write(buffer, 0, count)?
 
-```
-          Source Binary File
-                   |
-                   v
-           FileInputStream
-                   |
-                   v
-         BufferedInputStream
-                   |
-                   v
-           Java Application
-                   |
-                   v
-         BufferedOutputStream
-                   |
-                   v
-           FileOutputStream
-                   |
-                   v
-        Destination Binary File
-```
-
-
-### m. Why Use out.write(buffer, 0, count)?
-
-The last read operation may fill only part of the array.
-
-Example:
+The last read operation may fill only part of
+the byte array.
 
 ```
 Buffer Capacity = 4096 bytes
@@ -1267,24 +1298,25 @@ Incorrect:
 out.write(buffer);
 ```
 
-The incorrect approach can write unused or previously
-stored bytes from the buffer.
+The incorrect approach may write unused or
+previously stored bytes from the buffer.
 
 
 ---
 
 ## 8. Character Data Streams
 
-Character streams transfer data in the form of characters.
+Character streams transfer data in the form of
+characters.
 
-- Used for text data.
-- Handle character encoding and decoding.
-- Suitable for TXT, CSV, JSON, XML and source code files.
+- Used for text files.
+- Support character encoding and decoding.
+- Suitable for TXT, CSV, JSON and XML files.
 - Java char represents a 16-bit UTF-16 code unit.
 - Some Unicode characters require two char values.
 
 
-### a. Character Stream Hierarchy
+### a. Character Input Stream Hierarchy
 
 ```
 Reader (Abstract Class)
@@ -1302,8 +1334,16 @@ Reader (Abstract Class)
     +-- StringReader
     |
     +-- PipedReader
+    |
+    +-- FilterReader
+            |
+            +-- PushbackReader
+```
 
 
+### b. Character Output Stream Hierarchy
+
+```
 Writer (Abstract Class)
     |
     +-- OutputStreamWriter
@@ -1319,55 +1359,59 @@ Writer (Abstract Class)
     +-- StringWriter
     |
     +-- PipedWriter
+    |
+    +-- FilterWriter
 ```
 
 
-### b. Important Character Stream Classes
+### c. Important Character Stream Classes
 
-| Purpose | Character Input | Character Output |
+| Purpose | Input | Output |
 |---|---|---|
 | File | FileReader | FileWriter |
 | Memory | CharArrayReader | CharArrayWriter |
 | String | StringReader | StringWriter |
 | Pipe | PipedReader | PipedWriter |
-| Buffer | BufferedReader | BufferedWriter |
-| Formatted Output | - | PrintWriter |
+| Buffering | BufferedReader | BufferedWriter |
+| Formatted output | - | PrintWriter |
 | Conversion | InputStreamReader | OutputStreamWriter |
 
 
-### c. Reader Class
+### d. Reader Class
 
-Reader is an abstract superclass of character input streams.
+Reader is the abstract superclass of
+character input streams.
 
 | Method | Description |
 |---|---|
-| int read() | Reads one UTF-16 code unit or returns -1 |
-| int read(char[] cbuf) | Reads characters into an array |
-| int read(char[] cbuf, int off, int len) | Reads characters into a specified portion |
+| int read() | Reads one UTF-16 code unit or -1 |
+| int read(char[] cbuf) | Reads characters into array |
+| int read(char[] cbuf, int off, int len) | Reads part of array |
 | boolean ready() | Checks whether reading can proceed without blocking |
 | long skip(long n) | Skips characters |
-| void close() | Closes the reader |
-| void mark(int limit) | Marks a position if supported |
+| void close() | Closes reader |
+| void mark(int limit) | Marks position if supported |
 | void reset() | Resets to marked position if supported |
 
 
-### d. Writer Class
+### e. Writer Class
 
-Writer is an abstract superclass of character output streams.
+Writer is the abstract superclass of
+character output streams.
 
 | Method | Description |
 |---|---|
 | void write(int c) | Writes one character |
 | void write(char[] cbuf) | Writes character array |
-| void write(char[] cbuf, int off, int len) | Writes part of an array |
-| void write(String str) | Writes a string |
-| void write(String str, int off, int len) | Writes part of a string |
+| void write(char[] cbuf, int off, int len) | Writes part of array |
+| void write(String str) | Writes string |
+| void write(String str, int off, int len) | Writes part of string |
 | Writer append(CharSequence csq) | Appends characters |
 | void flush() | Flushes pending output |
-| void close() | Closes the writer |
+| void close() | Closes writer |
 
 
-### e. FileReader
+### f. FileReader (FR)
 
 Used to read character data from a text file.
 
@@ -1397,11 +1441,10 @@ void close();
 
 FileReader uses the default charset in Java 8.
 
-Java 11 introduced additional FileReader constructors
-that accept an explicit Charset.
+Java 11 added constructors accepting a Charset.
 
 
-### f. FileWriter
+### g. FileWriter (FW)
 
 Used to write character data into a text file.
 
@@ -1433,22 +1476,20 @@ void flush();
 void close();
 ```
 
-Example:
+Overwrite mode:
 
 ```java
 FileWriter fw = new FileWriter("data.txt");
 ```
 
-Overwrites the existing file.
+Append mode:
 
 ```java
 FileWriter fw = new FileWriter("data.txt", true);
 ```
 
-Appends data to the existing file.
 
-
-### g. BufferedReader
+### h. BufferedReader (BR)
 
 Used to read character data in a buffered manner.
 
@@ -1460,55 +1501,45 @@ BufferedReader(Reader r);
 BufferedReader(Reader r, int size);
 ```
 
-BufferedReader can wrap any compatible Reader.
-
-Example:
-
-```java
-BufferedReader br =
-        new BufferedReader(new FileReader("data.txt"));
-```
-
 Important methods:
 
 | Method | Description |
 |---|---|
 | int read() | Reads one character |
 | int read(char[] cbuf, int off, int len) | Reads multiple characters |
-| String readLine() | Reads one line without its line separator |
-| Stream<String> lines() | Returns a functional stream of lines |
+| String readLine() | Reads one line |
+| Stream<String> lines() | Returns functional stream of lines |
 | boolean ready() | Checks readiness |
 | void mark(int limit) | Marks current position |
-| void reset() | Resets to marked position |
-| void close() | Closes the reader |
+| void reset() | Resets position |
+| void close() | Closes reader |
 
 
 #### readLine()
 
 ```java
-public String readLine() throws IOException
+public String readLine() throws IOException;
 ```
 
-- Reads data line by line.
-- Does not include the line termination characters.
+- Reads one line at a time.
+- Does not include line termination characters.
 - Returns null when EOF is reached.
 
 
 #### lines()
 
 ```java
-public Stream<String> lines()
+public Stream<String> lines();
 ```
 
 - Introduced in Java 8.
-- Returns a functional stream of strings.
-- Each element represents one line.
+- Returns a functional Stream<String>.
 - Supports filter(), map(), forEach(), etc.
 - Reads lines lazily.
-- The BufferedReader must remain open during processing.
+- BufferedReader must remain open during processing.
 
 
-### h. BufferedWriter
+### i. BufferedWriter (BW)
 
 Used to write character data in a buffered manner.
 
@@ -1539,10 +1570,10 @@ void close();
 newLine() writes the platform-specific line separator.
 
 
-### i. PrintWriter
+### j. PrintWriter (PW)
 
-Used to write character data in a convenient and
-formatted manner.
+Used to write character data in a convenient
+and formatted manner.
 
 Constructors:
 
@@ -1591,7 +1622,9 @@ void close();
 ```
 
 
-### j. Character Conversion Stream Constructors
+### k. Character Conversion Streams
+
+Constructors:
 
 ```java
 InputStreamReader(InputStream in);
@@ -1607,7 +1640,7 @@ OutputStreamWriter(OutputStream out, Charset cs);
 OutputStreamWriter(OutputStream out, String charsetName);
 ```
 
-Example with UTF-8 encoding:
+Example using UTF-8:
 
 ```java
 BufferedReader br = new BufferedReader(
@@ -1616,88 +1649,32 @@ BufferedReader br = new BufferedReader(
             StandardCharsets.UTF_8));
 ```
 
-Explicit encoding is useful when reading files created
-on different operating systems.
+Required import:
+
+```java
+import java.nio.charset.StandardCharsets;
+```
 
 
-### k. Binary Stream vs Character Stream
+### l. Binary Stream vs Character Stream
 
 | Feature | Binary Stream | Character Stream |
 |---|---|---|
 | Data unit | Byte | UTF-16 code unit |
 | Size | 8 bits | 16 bits per char |
-| Base input class | InputStream | Reader |
-| Base output class | OutputStream | Writer |
+| Input superclass | InputStream | Reader |
+| Output superclass | OutputStream | Writer |
 | File type | Any raw file | Text files |
-| Encoding | No automatic text conversion | Encoding and decoding supported |
+| Encoding | No automatic text conversion | Encoding and decoding |
 | EOF using read() | -1 | -1 |
 | Examples | FileInputStream | FileReader |
 
 
 ---
 
-## 9. File Class
+## 9. Chaining of I/O Streams
 
-java.io.File represents a file or directory pathname.
-
-It does not directly read or write the contents of a file.
-
-Constructors:
-
-```java
-File(String pathname);
-
-File(String parent, String child);
-
-File(File parent, String child);
-```
-
-Important methods:
-
-| Method | Description |
-|---|---|
-| exists() | Checks whether path exists |
-| isFile() | Checks whether it is a regular file |
-| isDirectory() | Checks whether it is a directory |
-| canRead() | Checks read permission |
-| canWrite() | Checks write permission |
-| getName() | Returns file or directory name |
-| getPath() | Returns pathname |
-| getAbsolutePath() | Returns absolute pathname |
-| length() | Returns file size in bytes |
-| createNewFile() | Creates an empty file if absent |
-| mkdir() | Creates one directory |
-| mkdirs() | Creates directory and missing parents |
-| delete() | Deletes a file or empty directory |
-| list() | Returns directory entry names |
-| listFiles() | Returns directory entries as File objects |
-| renameTo(File dest) | Attempts to rename or move a file |
-
-
-### Example: File Validation
-
-```java
-File file = new File(fileName);
-
-if (file.exists() && file.isFile() && file.canRead()) {
-
-    System.out.println("Valid readable file");
-
-} else {
-
-    System.out.println("Invalid file");
-}
-```
-
-This validation is used in restoreProductDetails()
-later in the Product example.
-
-
----
-
-## 10. Chaining of I/O Streams
-
-Chaining means connecting multiple I/O streams together
+Chaining means connecting multiple I/O streams
 to provide additional functionality.
 
 A processing stream wraps another stream.
@@ -1708,16 +1685,16 @@ This is an example of the Decorator Design Pattern.
 ### a. General Structure
 
 ```
-Data Source
-     |
-     v
-Node Stream
-     |
-     v
-Processing Stream
-     |
-     v
-Java Application
+      Data Source
+           |
+           v
+       Node Stream
+           |
+           v
+    Processing Stream
+           |
+           v
+    Java Application
 ```
 
 
@@ -1729,41 +1706,49 @@ BufferedReader br =
             new FileReader("data.txt"));
 ```
 
-Internal object creation:
+
+### c. Internal Object Creation
 
 ```
-BufferedReader Object
-          |
-          | holds reference
-          v
-FileReader Object
-          |
-          v
-      Text File
+STACK                         HEAP
+
+br --------------------> BufferedReader Object
+                                  |
+                                  | Reader reference
+                                  v
+                           FileReader Object
+                                  |
+                                  v
+                              Text File
 ```
 
-FileReader is responsible for accessing the file.
+FileReader:
 
-BufferedReader adds buffering and line-based reading.
+Responsible for accessing and decoding the file.
+
+BufferedReader:
+
+Provides buffering and line-based reading.
 
 
-### c. Advantages of Chaining
+### d. Advantages of Chaining
 
-- Improves performance.
-- Provides data conversion.
-- Provides formatted output.
-- Supports primitive and object storage.
-- Allows reusable combinations of streams.
+- Improved performance.
+- Data conversion.
+- Formatted output.
+- Primitive data storage.
+- Object serialization.
+- Reusable combinations of streams.
 
 
 ---
 
-## 11. Read Data from a Text File Using Buffering
+## 10. Reading Data from a Text File
 
-Objective:
+### Objective
 
-Read data from a text file using buffering until EOF
-(End of File) and display it.
+Read data from a text file in a buffered manner
+until EOF and display the data.
 
 
 ### a. Chain of I/O Streams
@@ -1775,15 +1760,13 @@ Read data from a text file using buffering until EOF
           FileReader(String fileName)
                       |
                       | Node Stream
-                      |
                       v
-            Unbuffered Character Data
+            Character Data
                       |
                       v
           BufferedReader(Reader r)
                       |
                       | Buffering Stream
-                      |
                       v
               Java Application
                       |
@@ -1792,7 +1775,7 @@ Read data from a text file using buffering until EOF
 ```
 
 
-### b. Example Using readLine()
+### b. Traditional Approach Using readLine()
 
 ```java
 import java.io.BufferedReader;
@@ -1828,7 +1811,7 @@ public class ReadTextFile {
 }
 ```
 
-**data.txt:**
+data.txt:
 
 ```
 Hello Java
@@ -1836,13 +1819,13 @@ Welcome to File Handling
 Java I/O Streams
 ```
 
-**Input:**
+Input:
 
 ```
 data.txt
 ```
 
-**Output:**
+Output:
 
 ```
 Hello Java
@@ -1854,13 +1837,6 @@ Main over...!
 
 
 ### c. Internal Working of while Loop
-
-```java
-while ((line = br.readLine()) != null) {
-
-    System.out.println(line);
-}
-```
 
 ```
              Start
@@ -1883,10 +1859,7 @@ while ((line = br.readLine()) != null) {
 ```
 
 
-### d. Same Example Using Functional Stream
-
-Instead of writing a while loop, we can use the lines()
-method of BufferedReader.
+### d. Functional Approach Using lines()
 
 ```java
 import java.io.BufferedReader;
@@ -1919,9 +1892,9 @@ public class ReadTextFileUsingStream {
 ```
 
 
-### e. Traditional Approach vs Functional Approach
+### e. Traditional vs Functional Approach
 
-Traditional approach:
+Traditional:
 
 ```java
 String line = null;
@@ -1932,80 +1905,37 @@ while ((line = br.readLine()) != null) {
 }
 ```
 
-Functional approach:
+Functional:
 
 ```java
 br.lines().forEach(System.out::println);
 ```
 
-Both approaches read and display the lines of a text file.
-
 
 ---
 
-## 12. Try-With-Resources
+## 11. Copying a Text File Using Buffering
 
-Most standard Java I/O stream classes implement Closeable.
+### Objective
 
-Closeable extends AutoCloseable.
-
-```
-          AutoCloseable
-                |
-            Closeable
-                |
-      +---------+---------+
-      |         |         |
- InputStream  Reader    Writer
-      |
- OutputStream also implements Closeable
-```
-
-Try-with-resources was introduced in Java 7.
-
-It automatically closes resources after execution of
-the try block, including when an exception occurs.
-
-Example:
-
-```java
-try (BufferedReader br =
-        new BufferedReader(new FileReader("data.txt"))) {
-
-    System.out.println(br.readLine());
-
-} catch (IOException e) {
-
-    e.printStackTrace();
-}
-```
-
-No separate finally block is required to close br.
-
-Closing the outer BufferedReader also closes its
-underlying FileReader.
-
-Multiple resources are closed in reverse order of
-their initialization.
-
-Note:
-
-Closing a Scanner wrapping System.in also closes
-System.in. Avoid doing this if console input is
-required again elsewhere in the application.
+Read data from a source text file and write
+it into a destination text file.
 
 
----
+### a. Which I/O Streams Are Required?
 
-## 13. Read and Write Character Data
+Reading:
 
-### Objective: Copy a Text File Using Buffering
+- FileReader
+- BufferedReader
 
-Read data from a source text file and write it into
-a destination text file.
+Writing:
+
+- FileWriter
+- PrintWriter
 
 
-### a. Chain of I/O Streams
+### b. Chain of I/O Streams
 
 ```
                  Source Text File
@@ -2013,11 +1943,9 @@ a destination text file.
                          v
              FileReader(String fileName)
                          |
-                         | Node Stream
                          v
              BufferedReader(Reader r)
                          |
-                         | Buffering Stream
                          v
                  Java Application
                          |
@@ -2027,13 +1955,27 @@ a destination text file.
                          v
         FileWriter(String fileName, boolean append)
                          |
-                         | Node Stream
                          v
                Destination Text File
 ```
 
 
-### b. Example Using BufferedReader and PrintWriter
+### c. Functional Style
+
+Classroom example:
+
+```java
+br.lines().forEach(line -> pw.println(line));
+```
+
+Using method reference:
+
+```java
+br.lines().forEach(pw::println);
+```
+
+
+### d. Complete Program
 
 ```java
 import java.io.BufferedReader;
@@ -2048,11 +1990,11 @@ public class CopyTextFile {
 
         try (Scanner sc = new Scanner(System.in)) {
 
-            System.out.println("Enter source file name:");
+            System.out.println("Enter source file name");
 
             String srcFile = sc.nextLine();
 
-            System.out.println("Enter destination file name:");
+            System.out.println("Enter destination file name");
 
             String destFile = sc.nextLine();
 
@@ -2065,7 +2007,7 @@ public class CopyTextFile {
                         new FileWriter(destFile, true))) {
 
                 br.lines()
-                  .forEach(s -> pw.println(s));
+                  .forEach(line -> pw.println(line));
 
                 if (pw.checkError()) {
 
@@ -2084,7 +2026,7 @@ public class CopyTextFile {
 }
 ```
 
-**Source File: source.txt**
+Source file:
 
 ```
 Hello Java
@@ -2092,23 +2034,23 @@ File Handling
 Core Java
 ```
 
-**Input:**
+Input:
 
 ```
-Enter source file name:
+Enter source file name
 source.txt
 
-Enter destination file name:
+Enter destination file name
 destination.txt
 ```
 
-**Output:**
+Output:
 
 ```
 Data copy over
 ```
 
-**Destination File: destination.txt**
+Destination file:
 
 ```
 Hello Java
@@ -2116,112 +2058,96 @@ File Handling
 Core Java
 ```
 
-The above output assumes the destination file was empty.
+The output assumes the destination file was empty.
 
 
-### c. Important Points
-
-```java
-new FileWriter(destFile, true)
-```
-
-true means append mode.
+### e. Difference Between print() and println()
 
 ```java
-new FileWriter(destFile)
+br.lines().forEach(line -> pw.print(line));
 ```
 
-Default mode overwrites the existing file.
+Output:
 
-The original handwritten expression:
+```
+Hello JavaFile HandlingCore Java
+```
+
+Using println():
 
 ```java
-br.lines().forEach(s -> pw.print(s));
+br.lines().forEach(line -> pw.println(line));
 ```
 
-Writes all lines without adding line separators.
+Output:
 
-To preserve separate lines, use:
-
-```java
-br.lines().forEach(s -> pw.println(s));
+```
+Hello Java
+File Handling
+Core Java
 ```
 
-Using method reference:
-
-```java
-br.lines().forEach(pw::println);
-```
-
-This is a line-based text copy, not an exact byte-for-byte
-copy. It may change line endings or add a final newline.
-
-Always ensure that the source and destination are
-different files.
+This is a line-based text copy, not necessarily
+an exact byte-for-byte copy.
 
 
 ---
 
-## 14. Why PrintWriter Instead of BufferedWriter?
+## 12. Why PrintWriter Instead of BufferedWriter?
 
-PrintWriter provides additional methods for writing
-primitive values, strings and objects conveniently.
+PrintWriter provides convenient methods to write
+primitive values, strings and objects.
 
 
 ### a. BufferedWriter vs PrintWriter
 
 | Feature | BufferedWriter | PrintWriter |
 |---|---|---|
-| Constructor | BufferedWriter(Writer w) | PrintWriter(Writer w) |
-| Custom buffer size | Supported | Not directly supported |
-| write() | Supported | Supported |
-| print() | Not supported | Supported |
-| println() | Not supported | Supported |
-| printf() | Not supported | Supported |
-| newLine() | Supported | Not supported |
-| Wrap Writer | Yes | Yes |
-| Wrap OutputStream directly | No | Yes |
+| write() | Yes | Yes |
+| print() | No | Yes |
+| println() | No | Yes |
+| printf() | No | Yes |
+| newLine() | Yes | No |
+| Custom buffer size | Yes | Not directly |
 | Auto-flushing option | No | Yes |
-| IOException from writing | Propagates IOException | Records error internally |
+| IOException during writing | Propagates exception | Records error internally |
 | Error checking | try-catch | checkError() |
-| Main purpose | Efficient character buffering | Convenient formatted output |
+| Main purpose | Buffering | Convenient formatted output |
 
 
-### b. Difference in Writing Primitive Values
+### b. Writing Primitive Values
 
-BufferedWriter:
-
-```java
-BufferedWriter bw =
-        new BufferedWriter(new FileWriter("data.txt"));
-
-bw.write(String.valueOf(100));
-
-bw.newLine();
-
-bw.write(String.valueOf(99.50));
-
-bw.close();
-```
-
-PrintWriter:
+Using BufferedWriter:
 
 ```java
-PrintWriter pw =
-        new PrintWriter(new FileWriter("data.txt"));
+try (BufferedWriter bw =
+        new BufferedWriter(new FileWriter("data.txt"))) {
 
-pw.println(100);
+    bw.write(String.valueOf(100));
 
-pw.println(99.50);
+    bw.newLine();
 
-pw.close();
+    bw.write(String.valueOf(99.50));
+}
 ```
 
-PrintWriter automatically converts primitive values
-into their string representations.
+Using PrintWriter:
+
+```java
+try (PrintWriter pw =
+        new PrintWriter(new FileWriter("data.txt"))) {
+
+    pw.println(100);
+
+    pw.println(99.50);
+}
+```
+
+PrintWriter automatically converts primitive
+values into their string representations.
 
 
-### c. Important Difference Between write() and print()
+### c. Difference Between write() and print()
 
 ```java
 pw.write(65);
@@ -2233,7 +2159,7 @@ Writes character A.
 pw.print(65);
 ```
 
-Writes the string representation 65.
+Writes string 65.
 
 ```
 write(65) --> A
@@ -2256,7 +2182,7 @@ try (PrintWriter pw =
 }
 ```
 
-**File Content:**
+File content:
 
 ```
 Product ID : 101
@@ -2271,20 +2197,17 @@ Price      : 55000.00
 PrintWriter pw = new PrintWriter(writer, true);
 ```
 
-Or:
+When autoFlush is true, flushing occurs when:
 
-```java
-PrintWriter pw = new PrintWriter(outputStream, true);
-```
-
-When autoFlush is true, flushing occurs when println(),
-printf() or format() is called.
+- println()
+- printf()
+- format()
 
 Calling print() or write() does not automatically
 trigger auto-flushing.
 
 
-### f. Can We Use BufferedWriter and PrintWriter Together?
+### f. Can We Use Both Together?
 
 Yes.
 
@@ -2310,17 +2233,73 @@ Java Application
      Text File
 ```
 
-PrintWriter provides convenient output methods.
+PrintWriter provides convenient formatted output.
 
 BufferedWriter provides explicit buffering.
-
-PrintWriter does not always add its own buffering
-when wrapping an existing Writer.
 
 
 ---
 
-## 15. Read and Write Binary Data
+## 13. Try-With-Resources
+
+Try-with-resources was introduced in Java 7.
+
+It automatically closes resources after execution
+of the try block, even if an exception occurs.
+
+Most standard Java I/O streams implement Closeable.
+
+Closeable extends AutoCloseable.
+
+
+### a. Hierarchy
+
+```
+             AutoCloseable
+                   |
+                   v
+               Closeable
+                   |
+       +-----------+-----------+-----------+
+       |           |           |           |
+  InputStream  OutputStream  Reader      Writer
+```
+
+
+### b. Example
+
+```java
+try (BufferedReader br =
+        new BufferedReader(new FileReader("data.txt"))) {
+
+    System.out.println(br.readLine());
+
+} catch (IOException e) {
+
+    e.printStackTrace();
+}
+```
+
+No separate finally block is required.
+
+Closing BufferedReader also closes the underlying
+FileReader.
+
+
+### c. Important Points
+
+- Multiple resources are closed in reverse order
+  of initialization.
+- Resources must implement AutoCloseable.
+- Helps prevent resource leaks.
+- Closing Scanner wrapping System.in also closes
+  System.in.
+- Avoid closing System.in if it is required again.
+
+
+---
+
+## 14. Reading and Writing Binary Data
 
 ### Objective
 
@@ -2329,7 +2308,43 @@ Write a Java application to store product details
 buffered manner.
 
 
-### a. Product Class Structure
+### a. Which Node Streams Are Required?
+
+- FileInputStream (FIS)
+- FileOutputStream (FOS)
+
+
+### b. Which Buffering Streams Are Required?
+
+- BufferedInputStream (BIS)
+- BufferedOutputStream (BOS)
+
+
+### c. Initial Chain of I/O Streams
+
+```
+Java Application
+        |
+        v
+BufferedOutputStream
+        |
+        v
+FileOutputStream
+        |
+        v
+    Binary File
+```
+
+Code:
+
+```java
+BufferedOutputStream out =
+        new BufferedOutputStream(
+            new FileOutputStream(fileName));
+```
+
+
+### d. Product Class Structure
 
 ```
 Product
@@ -2346,26 +2361,11 @@ Product
 ```
 
 
-### b. Initial Chain of I/O Streams
-
-```
-Java Application
-        |
-        v
-BufferedOutputStream
-        |
-        v
-FileOutputStream
-        |
-        v
-    Binary File
-```
-
-Problem:
+### e. Need for Filtering / Conversion Streams
 
 BufferedOutputStream accepts binary data.
 
-However, Product contains different types of data:
+However, Product contains different data types:
 
 - int
 - String
@@ -2373,44 +2373,47 @@ However, Product contains different types of data:
 - LocalDate
 - double
 
-BufferedOutputStream does not provide methods such as
-writeInt(), writeDouble() or writeUTF().
+BufferedOutputStream does not provide:
 
-The programmer would have to manually convert these
-values into a suitable binary representation.
+```java
+writeInt();
+
+writeDouble();
+
+writeUTF();
+```
+
+Without conversion streams, the programmer must
+manually convert every field into binary data.
+
+Solution:
+
+Use DataOutputStream.
 
 
-### c. Need for Conversion Stream
-
-To avoid manual conversion of primitive values and
-strings into binary data, Java provides DataOutputStream.
-
-
-### d. Updated Chain of I/O Streams
+### f. Updated Chain of I/O Streams
 
 ```
             Java Application
                     |
                     | Product Details
-                    |
                     v
             DataOutputStream
                     |
-                    | Conversion into Binary
-                    |
+                    | Conversion
                     v
             BufferedOutputStream
                     |
-                    | Buffered Binary Data
-                    |
+                    | Buffering
                     v
              FileOutputStream
                     |
+                    | Device Handling
                     v
                 Binary File
 ```
 
-Memory Trick:
+Memory trick:
 
 ```
 DOS --> Conversion
@@ -2423,11 +2426,15 @@ FOS --> Device Handling
 
 ---
 
-## 16. DataOutputStream
+## 15. DataOutputStream (DOS)
 
-java.io.DataOutputStream is a binary processing stream.
+DataOutputStream is a binary processing stream.
 
-It extends FilterOutputStream and implements DataOutput.
+Used to write primitive values and strings into
+a machine-independent binary representation.
+
+
+### a. Hierarchy
 
 ```
 OutputStream
@@ -2439,18 +2446,17 @@ DataOutputStream
       +-- implements DataOutput
 ```
 
-Used to write primitive data types and strings in
-a machine-independent binary representation.
 
-
-### a. Constructor
+### b. Constructor
 
 ```java
 DataOutputStream(OutputStream out);
 ```
 
+out represents the destination binary output stream.
 
-### b. Important Methods
+
+### c. Important Methods
 
 | Method | Description | Size |
 |---|---|---|
@@ -2458,46 +2464,43 @@ DataOutputStream(OutputStream out);
 | writeByte(int v) | Writes byte | 1 byte |
 | writeShort(int v) | Writes short | 2 bytes |
 | writeChar(int v) | Writes char | 2 bytes |
-| writeInt(int v) | Writes int | 4 bytes |
+| writeInt(int v) | Writes integer | 4 bytes |
 | writeLong(long v) | Writes long | 8 bytes |
 | writeFloat(float v) | Writes float | 4 bytes |
 | writeDouble(double v) | Writes double | 8 bytes |
 | writeUTF(String s) | Writes modified UTF-8 string | Variable |
-| writeChars(String s) | Writes each char | 2 bytes per char |
+| writeChars(String s) | Writes UTF-16 code units | 2 bytes per char |
 | writeBytes(String s) | Writes low 8 bits of each char | 1 byte per char |
-| size() | Returns number of bytes written, capped at Integer.MAX_VALUE | - |
+| size() | Number of bytes written, capped at Integer.MAX_VALUE | - |
 | flush() | Flushes output | - |
 | close() | Closes stream | - |
 
 
-### c. writeUTF() vs writeChars() vs writeBytes()
+### d. writeUTF() vs writeChars() vs writeBytes()
 
 | Method | Description |
 |---|---|
-| writeUTF() | Writes length followed by modified UTF-8 encoded data |
-| writeChars() | Writes each UTF-16 code unit as two bytes |
-| writeBytes() | Writes only the lowest eight bits of each char |
+| writeUTF() | Writes length followed by modified UTF-8 data |
+| writeChars() | Writes each char using two bytes |
+| writeBytes() | Writes lowest eight bits of each char |
 
-writeUTF() supports readUTF() for restoring the string.
+writeUTF() supports readUTF() for restoration.
 
-The encoded string length must not exceed 65,535 bytes.
+The encoded string length must not exceed
+65,535 bytes.
 
 writeBytes() may lose information for non-ASCII text.
 
 
-### d. Internal Binary Representation
+### e. Internal Binary Representation
 
 ```java
 out.writeInt(101);
 ```
 
-101 is written as four bytes in big-endian order.
+101 is stored using four bytes in big-endian order.
 
 ```
-Decimal Value = 101
-
-Binary Representation:
-
 00000000  00000000  00000000  01100101
 
  Byte 1    Byte 2    Byte 3    Byte 4
@@ -2506,13 +2509,53 @@ Binary Representation:
 This is different from writing the text "101".
 
 
+### f. Simple Example
+
+```java
+import java.io.*;
+
+public class WriteBinaryData {
+
+    public static void main(String[] args)
+            throws IOException {
+
+        try (DataOutputStream out =
+                new DataOutputStream(
+                    new BufferedOutputStream(
+                        new FileOutputStream("data.bin")))) {
+
+            out.writeInt(101);
+
+            out.writeUTF("Laptop");
+
+            out.writeDouble(55000);
+
+            out.writeBoolean(true);
+        }
+
+        System.out.println("Data stored");
+    }
+}
+```
+
+Output:
+
+```
+Data stored
+```
+
+
 ---
 
-## 17. DataInputStream
+## 16. DataInputStream (DIS)
 
-java.io.DataInputStream is a binary processing stream.
+DataInputStream is a binary processing stream.
 
-It extends FilterInputStream and implements DataInput.
+Used to read primitive values and strings from
+a compatible binary representation.
+
+
+### a. Hierarchy
 
 ```
 InputStream
@@ -2524,18 +2567,15 @@ DataInputStream
       +-- implements DataInput
 ```
 
-Used to read primitive data types and strings stored
-in a compatible binary format.
 
-
-### a. Constructor
+### b. Constructor
 
 ```java
 DataInputStream(InputStream in);
 ```
 
 
-### b. Important Methods
+### c. Important Methods
 
 | Method | Return Type |
 |---|---|
@@ -2555,7 +2595,7 @@ DataInputStream(InputStream in);
 | close() | void |
 
 
-### c. Chain of I/O Streams
+### d. Chain of I/O Streams
 
 ```
                 Binary File
@@ -2570,16 +2610,15 @@ DataInputStream(InputStream in);
               DataInputStream
                      |
                      | Binary to Java Values
-                     |
                      v
              Java Application
 ```
 
 
-### d. Important Rule
+### e. Important Rule
 
-Data must be read in the same order and compatible
-data types in which it was written.
+Data must be read in the same order and
+compatible data types in which it was written.
 
 Writing:
 
@@ -2601,37 +2640,165 @@ String name = in.readUTF();
 double price = in.readDouble();
 ```
 
-Changing the order can produce incorrect data or
-exceptions.
+Changing the order may produce incorrect data
+or exceptions.
 
 
-### e. EOFException
+### f. Simple Example
 
-DataInputStream methods such as readInt(), readDouble()
-and readUTF() throw EOFException if the stream ends
-before a complete value can be read.
+```java
+import java.io.*;
+
+public class ReadBinaryData {
+
+    public static void main(String[] args)
+            throws IOException {
+
+        try (DataInputStream in =
+                new DataInputStream(
+                    new BufferedInputStream(
+                        new FileInputStream("data.bin")))) {
+
+            System.out.println(in.readInt());
+
+            System.out.println(in.readUTF());
+
+            System.out.println(in.readDouble());
+
+            System.out.println(in.readBoolean());
+        }
+    }
+}
+```
+
+Output:
 
 ```
+101
+Laptop
+55000.0
+true
+```
+
+
+### g. EOFException
+
+EOFException occurs when the input stream ends
+before a required value can be completely read.
+
+```
+Exception
+    |
 IOException
-     |
-     +-- EOFException
+    |
+EOFException
 ```
 
-EOFException is a checked exception.
+It is a checked exception.
 
-Do not use available() as a general EOF detection method.
+DataInputStream methods such as readInt(),
+readDouble() and readUTF() can throw EOFException.
+
+Do not use available() as a general EOF test.
 
 
 ---
 
-## 18. Complete Example: Store and Restore Product Details
+## 17. File Class and File Validation
+
+Before attaching input streams to a file,
+we should validate:
+
+1. Whether the file exists.
+2. Whether it is a regular file.
+3. Whether it has read permission.
+
+Java provides java.io.File for these operations.
+
+
+### a. File Class
+
+File is an abstract representation of file
+and directory pathnames.
+
+```java
+public class File extends Object
+        implements Serializable, Comparable<File>
+```
+
+File does not directly read or write file contents.
+
+
+### b. Constructors
+
+```java
+File(String pathname);
+
+File(String parent, String child);
+
+File(File parent, String child);
+
+File(URI uri);
+```
+
+
+### c. Important Methods
+
+| Method | Description |
+|---|---|
+| exists() | Checks path existence |
+| isFile() | Checks whether it is a regular file |
+| isDirectory() | Checks whether it is a directory |
+| canRead() | Checks read permission |
+| canWrite() | Checks write permission |
+| getName() | Returns file name |
+| getPath() | Returns pathname |
+| getAbsolutePath() | Returns absolute pathname |
+| length() | Returns file size in bytes |
+| createNewFile() | Creates empty file if absent |
+| mkdir() | Creates one directory |
+| mkdirs() | Creates missing parent directories |
+| delete() | Deletes file or empty directory |
+| list() | Returns directory entry names |
+| listFiles() | Returns directory entries as File objects |
+| renameTo(File dest) | Attempts to rename or move file |
+
+
+### d. Classroom Example: File Validation
+
+```java
+File file = new File(fileName);
+
+if (file.exists() && file.isFile() && file.canRead()) {
+
+    // Valid file
+
+    // Continue to attach data streams
+
+} else {
+
+    // Invalid file name
+
+    return new HashMap<>();
+}
+```
+
+This validation is used in restoreProductDetails().
+
+File validation does not eliminate the possibility
+of IOException when opening the file.
+
+
+---
+
+## 18. Complete Example: Storing and Restoring Product Details
 
 ### Objective
 
 1. Store product details in a binary file.
-2. Use DataOutputStream for writing.
-3. Use DataInputStream for reading.
-4. Use buffering streams to improve performance.
+2. Restore product details from a binary file.
+3. Use DataOutputStream and DataInputStream.
+4. Use buffering streams.
 5. Store products in Map<Integer, Product>.
 
 
@@ -2644,19 +2811,23 @@ Do not use available() as a general EOF detection method.
        |
        +-- Product.java
 
-2. Collection Utilities
+2. CollectionUtils
        |
-       +-- CollectionUtils.java
+       +-- populateData()
+       |
+       +-- populateMapFromList()
 
-3. I/O Utilities
+3. IOUtils
        |
-       +-- IOUtils.java
+       +-- storeProductDetails()
+       |
+       +-- restoreProductDetails()
 
 4. Tester Classes
        |
-       +-- StoreProductDetails.java
+       +-- StoreDetails.java
        |
-       +-- RestoreProductDetails.java
+       +-- RestoreDetails.java
 ```
 
 
@@ -2667,31 +2838,24 @@ ProductManagement/
     |
     +-- src/
           |
-          +-- com/
-                |
-                +-- app/
-                |     |
-                |     +-- core/
-                |           |
-                |           +-- Category.java
-                |           |
-                |           +-- Product.java
-                |
-                +-- utils/
-                |     |
-                |     +-- CollectionUtils.java
-                |     |
-                |     +-- IOUtils.java
-                |
-                +-- tester/
-                      |
-                      +-- StoreProductDetails.java
-                      |
-                      +-- RestoreProductDetails.java
+          +-- com.app.core/
+          |       |
+          |       +-- Category.java
+          |       |
+          |       +-- Product.java
+          |
+          +-- utils/
+          |       |
+          |       +-- CollectionUtils.java
+          |       |
+          |       +-- IOUtils.java
+          |
+          +-- tester/
+                  |
+                  +-- StoreDetails.java
+                  |
+                  +-- RestoreDetails.java
 ```
-
-Package names, enum constants and sample product data
-are added to complete the handwritten example.
 
 
 ### c. Category.java
@@ -2733,6 +2897,8 @@ public class Product {
                    Category productCategory,
                    LocalDate manufactureDate,
                    double price) {
+
+        super();
 
         this.id = id;
 
@@ -2792,7 +2958,7 @@ public class Product {
 ### e. CollectionUtils.java
 
 ```java
-package com.utils;
+package utils;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -2803,9 +2969,9 @@ import java.util.Map;
 import com.app.core.Category;
 import com.app.core.Product;
 
-public class CollectionUtils {
+public interface CollectionUtils {
 
-    public static List<Product> populateData() {
+    static List<Product> populateData() {
 
         List<Product> list = new ArrayList<>();
 
@@ -2834,7 +3000,7 @@ public class CollectionUtils {
     }
 
 
-    public static Map<Integer, Product> populateMapFromList(
+    static Map<Integer, Product> populateMapFromList(
             List<Product> list) {
 
         Map<Integer, Product> map = new HashMap<>();
@@ -2846,36 +3012,52 @@ public class CollectionUtils {
 }
 ```
 
+Category constants and sample product values
+are added to complete the classroom example.
 
-### f. IOUtils.java — Storing Product Details
 
-The original handwritten example uses map.forEach()
-with DataOutputStream.
+### f. IOUtils.java
+
+Classroom example using static methods inside
+an interface.
 
 ```java
-package com.utils;
+package utils;
 
 import java.io.*;
+import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.Map;
 
+import com.app.core.Category;
 import com.app.core.Product;
 
-public class IOUtils {
+public interface IOUtils {
 
-    public static void storeProductDetails(
+    // Add a static method to store product details
+    // in a binary file
+
+    static void storeProductDetails(
             Map<Integer, Product> map,
             String fileName) throws IOException {
 
-        // Java App -> DOS -> BOS -> FOS -> Binary File
+        // Java App --> DOS --> BOS --> FOS --> File
 
         try (DataOutputStream out =
                 new DataOutputStream(
                     new BufferedOutputStream(
                         new FileOutputStream(fileName)))) {
 
+            // Write product details
+
             map.forEach((k, v) -> {
 
                 try {
+
+                    // int id, String name,
+                    // Category productCategory,
+                    // LocalDate manufactureDate,
+                    // double price
 
                     out.writeInt(v.getId());
 
@@ -2891,45 +3073,117 @@ public class IOUtils {
 
                 } catch (IOException e) {
 
-                    throw new UncheckedIOException(
-                            "Error in writing", e);
+                    System.out.println("err in writing " + e);
                 }
             });
+        }
+    }
 
-        } catch (UncheckedIOException e) {
 
-            throw e.getCause();
+    // Add a static method to restore map of
+    // products from a binary file
+
+    static Map<Integer, Product> restoreProductDetails(
+            String fileName) throws IOException {
+
+        // Validations
+
+        // Create File class instance for validation
+
+        File file = new File(fileName);
+
+        if (file.exists() && file.isFile() && file.canRead()) {
+
+            // Valid file
+            // Continue to attach data streams
+
+            // Java App <-- DIS <-- BIS <-- FIS <-- File
+
+            HashMap<Integer, Product> map = new HashMap<>();
+
+            try (DataInputStream in =
+                    new DataInputStream(
+                        new BufferedInputStream(
+                            new FileInputStream(file)))) {
+
+                while (true) {
+
+                    int id = in.readInt();
+
+                    map.put(id, new Product(
+                            id,
+                            in.readUTF(),
+                            Category.valueOf(in.readUTF()),
+                            LocalDate.parse(in.readUTF()),
+                            in.readDouble()));
+                }
+
+            } catch (EOFException e) {
+
+                System.out.println("Data read complete...");
+
+                return map;
+            }
+
+        } else {
+
+            // Invalid file name: return empty Map
+
+            return new HashMap<>();
         }
     }
 }
 ```
 
+The above implementation follows the classroom code.
 
-### g. Why Is try-catch Required Inside Lambda Expression?
+For production applications, writing errors should
+be propagated instead of only printing them.
+
+Catching EOFException around the complete reading
+loop can hide a partially written final record.
+
+
+### g. Why Use an Interface for IOUtils?
+
+Java 8 introduced static methods in interfaces.
+
+Therefore, utility methods can be defined inside
+an interface without creating an object.
 
 ```java
-map.forEach((k, v) -> {
-
-    out.writeInt(v.getId());
-});
+IOUtils.storeProductDetails(map, fileName);
 ```
 
-The above code gives a compilation error.
+Using static import:
+
+```java
+import static utils.IOUtils.storeProductDetails;
+```
+
+Then directly call:
+
+```java
+storeProductDetails(map, fileName);
+```
+
+A utility class is also a valid alternative.
+
+
+### h. Why Is try-catch Required Inside Lambda?
 
 Map.forEach() accepts BiConsumer.
 
-BiConsumer contains the following SAM:
+SAM of BiConsumer:
 
 ```java
 void accept(T t, U u);
 ```
 
-The accept() method does not declare IOException.
+BiConsumer.accept() does not declare IOException.
 
-However, writeInt() and other DataOutputStream methods
-can throw IOException, which is a checked exception.
-
-Therefore, we must handle it inside the lambda.
+However, DataOutputStream methods can throw
+IOException.
 
 ```
 Map.forEach()
@@ -2951,45 +3205,34 @@ DataOutputStream.writeInt()
 Handle Exception Inside Lambda
 ```
 
-The handwritten notes use:
+Therefore, IOException must be handled inside
+the lambda or converted into an unchecked exception.
+
+
+### i. StoreDetails.java
 
 ```java
-catch (IOException e) {
-
-    System.out.println("Error in writing " + e);
-}
-```
-
-This can allow processing to continue after a failed
-write, leaving incomplete binary data.
-
-The completed example uses UncheckedIOException to stop
-processing and propagate the error to the caller.
-
-
-### h. StoreProductDetails.java
-
-```java
-package com.tester;
+package tester;
 
 import java.util.Scanner;
 
-import static com.utils.CollectionUtils.*;
-import static com.utils.IOUtils.*;
+import static utils.CollectionUtils.*;
+import static utils.IOUtils.storeProductDetails;
 
-public class StoreProductDetails {
+public class StoreDetails {
 
     public static void main(String[] args) {
 
         try (Scanner sc = new Scanner(System.in)) {
 
-            System.out.println("Enter binary file name:");
+            System.out.println(
+                "Enter bin file name to store product details");
 
             storeProductDetails(
-                populateMapFromList(populateData()),
-                sc.nextLine());
+                    populateMapFromList(populateData()),
+                    sc.nextLine());
 
-            System.out.println("Products stored");
+            System.out.println("Products stored...");
 
         } catch (Exception e) {
 
@@ -2999,21 +3242,21 @@ public class StoreProductDetails {
 }
 ```
 
-**Input:**
+Input:
 
 ```
-Enter binary file name:
+Enter bin file name to store product details
 products.bin
 ```
 
-**Output:**
+Output:
 
 ```
-Products stored
+Products stored...
 ```
 
 
-### i. Internal Working of Product Storage
+### j. Internal Working of Product Storage
 
 ```
 Map<Integer, Product>
@@ -3032,11 +3275,11 @@ Map<Integer, Product>
           |
           +-- productCategory
           |     |
-          |     +-- toString() -> writeUTF()
+          |     +-- toString() --> writeUTF()
           |
           +-- manufactureDate
           |     |
-          |     +-- toString() -> writeUTF()
+          |     +-- toString() --> writeUTF()
           |
           +-- price
                 |
@@ -3055,24 +3298,24 @@ Map<Integer, Product>
                      products.bin
 ```
 
-The binary file contains the product fields, not
-serialized Product objects.
 
-
-### j. Binary File Record Structure
+### k. Binary File Record Structure
 
 ```
 Product 1
+
 +------+--------+----------+----------+--------+
 |  ID  |  Name  | Category |   Date   | Price  |
 +------+--------+----------+----------+--------+
 
 Product 2
+
 +------+--------+----------+----------+--------+
 |  ID  |  Name  | Category |   Date   | Price  |
 +------+--------+----------+----------+--------+
 
 Product 3
+
 +------+--------+----------+----------+--------+
 |  ID  |  Name  | Category |   Date   | Price  |
 +------+--------+----------+----------+--------+
@@ -3080,114 +3323,34 @@ Product 3
 
 The string fields have variable lengths.
 
+The binary file contains individual product fields,
+not serialized Product objects.
 
-### k. Restoring Product Details Using DataInputStream
 
-Objective:
-
-Read product details from a binary file and display them.
-
-The following method must be added to the same IOUtils class.
-
-Additional imports:
+### l. RestoreDetails.java
 
 ```java
-import java.time.LocalDate;
-import java.util.HashMap;
-
-import com.app.core.Category;
-```
-
-Method:
-
-```java
-public static Map<Integer, Product> restoreProductDetails(
-        String fileName) throws IOException {
-
-    // Validation
-
-    File file = new File(fileName);
-
-    if (file.exists() && file.isFile() && file.canRead()) {
-
-        Map<Integer, Product> map = new HashMap<>();
-
-        // Java App <- DIS <- BIS <- FIS <- Binary File
-
-        try (DataInputStream in =
-                new DataInputStream(
-                    new BufferedInputStream(
-                        new FileInputStream(fileName)))) {
-
-            while (true) {
-
-                int id;
-
-                try {
-
-                    id = in.readInt();
-
-                } catch (EOFException e) {
-
-                    System.out.println("Data read complete...");
-
-                    break;
-                }
-
-                map.put(id, new Product(
-                        id,
-                        in.readUTF(),
-                        Category.valueOf(in.readUTF()),
-                        LocalDate.parse(in.readUTF()),
-                        in.readDouble()));
-            }
-        }
-
-        return map;
-
-    } else {
-
-        return new HashMap<>();
-    }
-}
-```
-
-This preserves the original File validation, while(true),
-EOFException, HashMap and Product reconstruction logic.
-
-EOFException is caught while reading the next ID so
-that errors in the remaining fields are not silently
-treated as normal completion.
-
-A partially written final ID can still be mistaken for
-normal EOF. A record count or explicit record framing
-is recommended for a more robust file format.
-
-
-### l. RestoreProductDetails.java
-
-```java
-package com.tester;
+package tester;
 
 import java.util.Map;
 import java.util.Scanner;
 
 import com.app.core.Product;
 
-import static com.utils.IOUtils.*;
+import static utils.IOUtils.restoreProductDetails;
 
-public class RestoreProductDetails {
+public class RestoreDetails {
 
     public static void main(String[] args) {
 
         try (Scanner sc = new Scanner(System.in)) {
 
-            System.out.println("Enter file name:");
+            System.out.println("Enter file name");
 
             Map<Integer, Product> map =
                     restoreProductDetails(sc.nextLine());
 
-            System.out.println("Restored product details:");
+            System.out.println("Restored product details");
 
             map.forEach((k, v) -> System.out.println(v));
 
@@ -3199,19 +3362,19 @@ public class RestoreProductDetails {
 }
 ```
 
-**Input:**
+Input:
 
 ```
-Enter file name:
+Enter file name
 products.bin
 ```
 
-**Possible Output:**
+Possible output:
 
 ```
 Data read complete...
 
-Restored product details:
+Restored product details
 
 Product [id=101, name=Laptop, productCategory=ELECTRONICS, manufactureDate=2025-01-10, price=55000.0]
 
@@ -3220,7 +3383,7 @@ Product [id=102, name=Shirt, productCategory=CLOTHING, manufactureDate=2025-02-1
 Product [id=103, name=Notebook, productCategory=STATIONERY, manufactureDate=2025-03-20, price=100.0]
 ```
 
-HashMap does not guarantee the order of products.
+HashMap does not guarantee iteration order.
 
 
 ### m. Internal Working of Product Restoration
@@ -3262,10 +3425,10 @@ HashMap does not guarantee the order of products.
 ```
 
 
-### n. Alternative Approach Using Record Count
+### n. Improved Approach Using Record Count
 
-Instead of relying on EOFException, store the number
-of products at the beginning of the file.
+Instead of depending on EOFException for normal
+termination, store the number of records first.
 
 Writing:
 
@@ -3291,6 +3454,11 @@ Reading:
 ```java
 int count = in.readInt();
 
+if (count < 0) {
+
+    throw new IOException("Invalid record count");
+}
+
 for (int i = 0; i < count; i++) {
 
     int id = in.readInt();
@@ -3307,19 +3475,45 @@ for (int i = 0; i < count; i++) {
 Advantages:
 
 - Number of records is known.
-- No need to use EOFException for normal termination.
+- No need to catch EOFException for normal termination.
 - Incomplete records can be detected.
 - Easier to validate the file structure.
 
-Both writing and reading methods must use the same format.
+Both methods must use the same file format.
 
 
 ---
 
-## 19. Limitations of DataInputStream and DataOutputStream
+## 19. Need for ObjectInputStream and ObjectOutputStream
 
-While storing Product details, we manually write
-every field.
+### a. What Is Persistence?
+
+Persistence means saving the state of a Java
+object in a permanent manner so that it can
+be restored later.
+
+```
+Java Application Running
+           |
+           v
+       Java Object
+           |
+           | Save State
+           v
+     Permanent Storage
+           |
+           | Application Terminates
+           |
+           | Application Restarts
+           v
+     Restore Object State
+```
+
+
+### b. Without Object Streams
+
+The programmer must manually convert every
+field into binary data.
 
 ```java
 out.writeInt(v.getId());
@@ -3333,8 +3527,7 @@ out.writeUTF(v.getManufactureDate().toString());
 out.writeDouble(v.getPrice());
 ```
 
-While restoring Product details, we manually read
-every field and create a new Product object.
+During restoration:
 
 ```java
 new Product(
@@ -3345,24 +3538,36 @@ new Product(
         in.readDouble());
 ```
 
-Problems:
 
-- Every field must be handled manually.
+### c. Limitations of Data Streams
+
+- Manual conversion of every field.
 - Reading and writing order must match.
-- Additional code is required for object reconstruction.
-- Adding new fields requires updating both methods.
+- Manual object reconstruction.
+- More code is required.
 - Complex object relationships are difficult to manage.
-- Cannot directly write the complete Product map as an object.
+- Adding new fields requires updating both methods.
 
 
-### Solution
+### d. Solution: Object Streams
 
-Use:
+Object streams provide ready-made functionality
+for storing and restoring Java objects.
 
-- ObjectOutputStream
-- ObjectInputStream
-- Serialization
-- Deserialization
+Writing:
+
+```java
+out.writeObject(map);
+```
+
+Reading:
+
+```java
+in.readObject();
+```
+
+Object streams can handle supported object graphs
+without manually converting every field.
 
 
 ---
@@ -3371,19 +3576,23 @@ Use:
 
 ### a. Serialization
 
-Serialization is the process of converting the state
-of a Java object into its equivalent binary representation.
+Serialization is the process of extracting the
+serializable state of a Java object and converting
+it into an equivalent binary representation.
 
 ```
 Java Object
      |
      | Serialization
      v
- Binary Stream
+Binary Stream
      |
      v
 File / Memory / Network
 ```
+
+The serialized stream contains object state and
+metadata required for reconstruction.
 
 
 ### b. Deserialization
@@ -3423,43 +3632,22 @@ File / Memory / Network
    File   Memory  Database  Network
 ```
 
-Serialized bytes can also be stored in a database
-binary column using JDBC.
+
+### d. What Is the State of an Object?
+
+Object state is represented by its instance fields.
+
+By default, Java serialization stores fields
+that are both:
+
+- Non-static.
+- Non-transient.
+
+Referenced objects included in the serializable
+state are also processed.
 
 
-### d. Why Do We Need Serialization?
-
-To achieve persistence.
-
-Persistence means saving the state of an object so
-that it can be restored later, even after the Java
-application terminates.
-
-Without object serialization, the programmer must
-manually convert each field into binary data and
-reconstruct the object.
-
-Serialization can automatically handle the supported
-object graph.
-
-
-### e. What Is the State of an Object?
-
-The state of an object is represented by its instance
-data members.
-
-By default, Java serialization stores:
-
-- Non-static instance fields.
-- Non-transient instance fields.
-- Referenced serializable objects.
-
-Static fields belong to the class, not an individual object.
-
-Transient fields are excluded from default serialization.
-
-
-### f. Object State Example
+### e. Example
 
 ```java
 class Product implements Serializable {
@@ -3487,13 +3675,18 @@ class Product implements Serializable {
 
 ---
 
-## 21. ObjectOutputStream
+## 21. ObjectOutputStream (OOS)
 
 ObjectOutputStream performs serialization.
 
-It extends OutputStream and implements ObjectOutput.
+It acts as a serializer.
 
-ObjectOutput extends DataOutput.
+Package:
+
+java.io
+
+
+### a. Hierarchy
 
 ```
 OutputStream
@@ -3506,53 +3699,75 @@ ObjectOutputStream
 ```
 
 
-### a. Constructor
+### b. Constructor
 
 ```java
 ObjectOutputStream(OutputStream out);
 ```
 
-out represents the destination binary output stream.
+out represents the destination binary output
+stream where serialized data is sent.
 
 
-### b. Important Methods
+### c. Important Methods
 
 | Method | Description |
 |---|---|
 | writeObject(Object obj) | Serializes an object |
-| writeInt(int v) | Writes integer |
-| writeDouble(double v) | Writes double |
-| writeFloat(float v) | Writes float |
-| writeUTF(String s) | Writes string |
-| writeBoolean(boolean v) | Writes boolean |
+| writeInt(int i) | Writes integer |
+| writeChar(int i) | Writes character |
+| writeFloat(float f) | Writes float |
+| writeDouble(double d) | Writes double |
+| writeBoolean(boolean b) | Writes boolean |
+| writeUTF(String s) | Writes modified UTF-8 string |
 | reset() | Resets object reference tracking |
 | flush() | Flushes output |
 | close() | Closes stream |
 
 
-### c. Chain of I/O Streams
+### d. Chain of I/O Streams
 
 ```
-Java Application
-        |
-        | Java Object
-        v
-ObjectOutputStream
-        |
-        | Serialization
-        |
-        | Serialized Binary Stream
-        v
-FileOutputStream
-        |
-        v
-    Binary File
++------------------+
+| Java Application |
++------------------+
+         |
+         | Primitive Types
+         | String
+         | Object
+         | Graph of Java Objects
+         v
++--------------------+
+| ObjectOutputStream |
+| (OutputStream out) |
++--------------------+
+         |
+         | Serialized Binary Stream
+         v
++--------------------+
+|  FileOutputStream  |
+| (String fileName)  |
++--------------------+
+         |
+         v
++--------------------+
+|    Binary File     |
++--------------------+
 ```
 
-ObjectOutputStream acts as a serializer.
+
+### e. Classroom Example
+
+```java
+ObjectOutputStream out =
+        new ObjectOutputStream(
+            new FileOutputStream(fileName));
+
+out.writeObject(map);
+```
 
 
-### d. Adding Buffering
+### f. Adding Buffering
 
 ```java
 ObjectOutputStream out =
@@ -3577,52 +3792,66 @@ FileOutputStream
     Binary File
 ```
 
+Buffering is optional.
+
 
 ---
 
-## 22. ObjectInputStream
+## 22. ObjectInputStream (OIS)
 
 ObjectInputStream performs deserialization.
 
-It extends InputStream and implements ObjectInput.
-
-ObjectInput extends DataInput.
+It acts as a deserializer.
 
 
-### a. Constructor
+### a. Hierarchy
+
+```
+InputStream
+      |
+ObjectInputStream
+      |
+      +-- implements ObjectInput
+                           |
+                           +-- extends DataInput
+```
+
+
+### b. Constructor
 
 ```java
 ObjectInputStream(InputStream in);
 ```
 
 
-### b. Important Methods
+### c. Important Methods
 
-| Method | Description |
+| Method | Return Type |
 |---|---|
-| readObject() | Reads and reconstructs an object |
-| readInt() | Reads integer |
-| readDouble() | Reads double |
-| readFloat() | Reads float |
-| readUTF() | Reads string |
-| readBoolean() | Reads boolean |
-| close() | Closes stream |
+| readObject() | Object |
+| readInt() | int |
+| readChar() | char |
+| readDouble() | double |
+| readFloat() | float |
+| readUTF() | String |
+| readBoolean() | boolean |
+| close() | void |
 
 
-### c. readObject()
+### d. readObject() Method Signature
 
 ```java
 public final Object readObject()
-        throws IOException, ClassNotFoundException
+        throws IOException, ClassNotFoundException;
 ```
 
-The return type is Object.
+Return type is Object.
 
-Type casting is generally required to restore the
-original reference type.
+Type casting is required when assigning the
+result to a more specific reference type.
 
 
-### d. Chain of I/O Streams
+### e. Chain of I/O Streams
 
 ```
        Binary File
@@ -3630,6 +3859,7 @@ original reference type.
             v
      FileInputStream
             |
+            | Serialized Binary Stream
             v
     ObjectInputStream
             |
@@ -3641,36 +3871,29 @@ original reference type.
         Java Object
 ```
 
-ObjectInputStream acts as a deserializer.
-
 
 ---
 
 ## 23. Serializable Interface
 
-Serializable is a marker interface available in
-the java.io package.
+Serializable is a marker interface available
+in the java.io package.
 
 ```java
 public interface Serializable {
 }
 ```
 
-It does not contain any methods.
-
-It marks a class as eligible for Java object serialization.
+- Does not contain any methods.
+- Marks a class as eligible for serialization.
+- Provides type information to the serialization mechanism.
+- No interface methods need to be overridden.
 
 
 ### a. Why Do We Need Serializable?
 
-At runtime, Java serialization checks whether an object
-supports serialization.
-
-If the object is not serializable, Java throws
-NotSerializableException.
-
-
-### b. Internal Working
+During serialization, Java checks whether the
+object supports serialization.
 
 ```
            out.writeObject(obj)
@@ -3684,37 +3907,14 @@ NotSerializableException.
      Serialize Object   NotSerializableException
             |
             v
-    Check Referenced Objects
+    Process Referenced Objects
             |
             v
       Write Binary Data
 ```
 
-All reachable objects that are included in default
-serialization must also support serialization.
 
-
-### c. Making Product Serializable
-
-Modify the existing Product class.
-
-```java
-import java.io.Serializable;
-
-public class Product implements Serializable {
-
-    private static final long serialVersionUID = 1L;
-
-    // Existing fields, constructor, getters and toString()
-}
-```
-
-No additional interface methods need to be implemented.
-
-
-### d. Which Java Classes Are Serializable?
-
-Common examples:
+### b. Common Serializable Classes
 
 - String
 - Integer
@@ -3729,94 +3929,239 @@ Common examples:
 - TreeMap
 - Enum types
 
-Not every Java class or collection implementation
-is necessarily serializable.
-
-A serializable collection can still fail serialization
-if it contains non-serializable elements.
+A serializable collection can still fail
+serialization if it contains non-serializable objects.
 
 
-### e. Why Is Object Class Not Serializable?
+### c. Why Is Object Class Not Serializable?
 
-If Object implemented Serializable, all Java classes
-would automatically inherit that capability.
+If Object implemented Serializable, all Java
+classes would automatically inherit that capability.
 
 However, not every object is suitable for serialization.
 
 Examples:
 
-- Threads
+- Thread
+- Socket
 - Open file handles
-- Network sockets
 - Database connections
 - Runtime-specific resources
 
-Java therefore allows classes to explicitly opt in
-to serialization.
-
-This also helps developers control which object state
-can be persisted.
-
-Serializable is not an encryption or security mechanism.
-
-
-### f. Is a Child Class Serializable If Its Parent Is Serializable?
-
-Yes.
-
-```java
-class Parent implements Serializable {
-}
-
-class Child extends Parent {
-}
-```
-
-Child automatically inherits the Serializable interface.
-
-However, all included object references must still
-support serialization.
-
-
-### g. What If Parent Is Not Serializable?
-
-```java
-class Parent {
-}
-
-class Child extends Parent implements Serializable {
-}
-```
-
-Child can be serialized.
-
-The fields declared by the non-serializable parent
-are not restored through default serialization.
-
-During deserialization, the accessible no-argument
-constructor of the first non-serializable superclass
-is invoked.
-
-If that constructor is not available, deserialization
-can fail with InvalidClassException.
+Therefore, classes explicitly opt in to serialization.
 
 
 ---
 
-## 24. Product Serialization Example
+## 24. Product Serialization and Deserialization
 
 ### Objective
 
-Store the entire Map<Integer, Product> in a binary file
-using ObjectOutputStream.
+Store and restore the complete Map<Integer, Product>
+using object streams.
 
-The existing Category, Product and CollectionUtils
-classes are reused.
+Reuse the previous Product, Category and
+CollectionUtils classes.
 
-Product must implement Serializable.
+Create a separate utility interface named SerIOUtils.
 
 
-### a. Updated Product.java
+### a. Updated Project Structure
+
+```
+ProductManagement/
+    |
+    +-- src/
+          |
+          +-- com.app.core/
+          |       |
+          |       +-- Category.java
+          |       |
+          |       +-- Product.java
+          |
+          +-- utils/
+          |       |
+          |       +-- CollectionUtils.java
+          |       |
+          |       +-- IOUtils.java
+          |       |
+          |       +-- SerIOUtils.java
+          |
+          +-- tester/
+                  |
+                  +-- StoreDetails.java
+                  |
+                  +-- RestoreDetails.java
+                  |
+                  +-- StoreProductDetails.java
+                  |
+                  +-- RestoreProductDetails.java
+```
+
+
+### b. SerIOUtils.java
+
+Classroom example:
+
+```java
+package utils;
+
+import java.io.*;
+import java.util.Map;
+
+import com.app.core.Product;
+
+public interface SerIOUtils {
+
+    // Add a static method to store map of products
+    // in a binary file using serialization
+
+    static void storeProductDetails(
+            Map<Integer, Product> map,
+            String fileName) throws IOException {
+
+        // Java App --> OOS --> Binary Stream
+        //          --> FOS --> Binary File
+
+        try (ObjectOutputStream out =
+                new ObjectOutputStream(
+                    new FileOutputStream(fileName))) {
+
+            // Serialization:
+            // Object state + metadata --> Binary stream
+
+            out.writeObject(map);
+        }
+    }
+
+
+    // Add a static method for deserialization
+    // Restoring Java objects from binary stream
+
+    static Object restoreProductDetails(String fileName)
+            throws IOException, ClassNotFoundException {
+
+        // Validations
+
+        // Create File class instance
+
+        File file = new File(fileName);
+
+        if (file.exists() && file.isFile() && file.canRead()) {
+
+            // Attach data streams for deserialization
+
+            // Java App <-- OIS <-- FIS <-- Binary File
+
+            try (ObjectInputStream in =
+                    new ObjectInputStream(
+                        new FileInputStream(file))) {
+
+                return in.readObject();
+            }
+
+        } else {
+
+            return null;
+        }
+    }
+}
+```
+
+Unlike IOUtils.restoreProductDetails(), the
+classroom SerIOUtils method returns Object.
+
+It returns null if file validation fails.
+
+
+### c. StoreProductDetails.java
+
+```java
+package tester;
+
+import java.util.Scanner;
+
+import static utils.CollectionUtils.*;
+import static utils.SerIOUtils.storeProductDetails;
+
+public class StoreProductDetails {
+
+    public static void main(String[] args) {
+
+        try (Scanner sc = new Scanner(System.in)) {
+
+            System.out.println("Enter file name");
+
+            storeProductDetails(
+                    populateMapFromList(populateData()),
+                    sc.nextLine());
+
+            System.out.println("Products stored...");
+
+        } catch (Exception e) {
+
+            e.printStackTrace();
+        }
+    }
+}
+```
+
+
+### d. First Execution Without Serializable
+
+Input:
+
+```
+Enter file name
+products.ser
+```
+
+Exception:
+
+```
+java.io.NotSerializableException: com.app.core.Product
+```
+
+Why?
+
+HashMap implements Serializable.
+
+Integer implements Serializable.
+
+However, Product does not implement Serializable.
+
+
+### e. Internal Working of Exception
+
+```
+ObjectOutputStream
+        |
+        | writeObject(map)
+        v
+      HashMap
+        |
+        | Serializable
+        v
+     Map Entries
+        |
+        +-- Integer Keys
+        |       |
+        |       +-- Serializable
+        |
+        +-- Product Values
+                |
+                +-- Not Serializable
+                         |
+                         v
+              NotSerializableException
+```
+
+The serialization operation fails.
+
+
+### f. Solution: Implement Serializable
+
+Updated Product.java:
 
 ```java
 package com.app.core;
@@ -3843,6 +4188,8 @@ public class Product implements Serializable {
                    Category productCategory,
                    LocalDate manufactureDate,
                    double price) {
+
+        super();
 
         this.id = id;
 
@@ -3898,74 +4245,38 @@ public class Product implements Serializable {
 }
 ```
 
+Execute StoreProductDetails.java again.
 
-### b. IOUtils.java — Serialization
+Output:
 
-The following method is the object-stream version of
-storeProductDetails() from the handwritten notes.
+```
+Enter file name
+products.ser
 
-Replace the previous data-stream version when using
-this example, or keep it in a separate project.
-
-```java
-package com.utils;
-
-import java.io.*;
-import java.util.Map;
-
-import com.app.core.Product;
-
-public class IOUtils {
-
-    public static void storeProductDetails(
-            Map<Integer, Product> map,
-            String fileName) throws IOException {
-
-        // Java App -> OOS -> FOS -> Binary File
-
-        try (ObjectOutputStream out =
-                new ObjectOutputStream(
-                    new FileOutputStream(fileName))) {
-
-            out.writeObject(map);
-        }
-    }
-}
+Products stored...
 ```
 
-Serialization takes place at:
+
+### g. RestoreProductDetails.java
 
 ```java
-out.writeObject(map);
-```
-
-There is no need to manually iterate over the map
-and write each Product field.
-
-
-### c. StoreProductDetails.java
-
-```java
-package com.tester;
+package tester;
 
 import java.util.Scanner;
 
-import static com.utils.CollectionUtils.*;
-import static com.utils.IOUtils.*;
+import static utils.SerIOUtils.restoreProductDetails;
 
-public class StoreProductDetails {
+public class RestoreProductDetails {
 
     public static void main(String[] args) {
 
         try (Scanner sc = new Scanner(System.in)) {
 
-            System.out.println("Enter file name:");
+            System.out.println(
+                    "Enter file name to restore products");
 
-            storeProductDetails(
-                populateMapFromList(populateData()),
-                sc.nextLine());
-
-            System.out.println("Products stored...");
+            System.out.println(
+                    restoreProductDetails(sc.nextLine()));
 
         } catch (Exception e) {
 
@@ -3975,43 +4286,36 @@ public class StoreProductDetails {
 }
 ```
 
-**Input:**
+Input:
 
 ```
-Enter file name:
+Enter file name to restore products
 products.ser
 ```
 
-**Output:**
+Possible output:
 
 ```
-Products stored...
-```
-
-
-### d. Internal Memory Representation
-
-```
-STACK                         HEAP
-
-map -----------------------> HashMap Object
-                                  |
-                                  |
-                  +---------------+---------------+
-                  |               |               |
-                Entry           Entry           Entry
-                  |               |               |
-             Key = 101       Key = 102       Key = 103
-                  |               |               |
-                  v               v               v
-              Product         Product         Product
-               Object          Object          Object
-                  |               |               |
-                Laptop          Shirt          Notebook
+{101=Product [id=101, name=Laptop, productCategory=ELECTRONICS, manufactureDate=2025-01-10, price=55000.0], 102=Product [id=102, name=Shirt, productCategory=CLOTHING, manufactureDate=2025-02-15, price=1500.0], 103=Product [id=103, name=Notebook, productCategory=STATIONERY, manufactureDate=2025-03-20, price=100.0]}
 ```
 
 
-### e. Internal Working of Serialization
+### h. Alternative: Restore a Typed Map
+
+```java
+@SuppressWarnings("unchecked")
+Map<Integer, Product> map =
+        (Map<Integer, Product>)
+                restoreProductDetails(fileName);
+```
+
+The cast does not validate all generic key and
+value types at runtime.
+
+Only deserialize files from trusted sources.
+
+
+### i. Internal Working of Serialization
 
 ```
 Map<Integer, Product>
@@ -4020,17 +4324,17 @@ Map<Integer, Product>
           v
 ObjectOutputStream
           |
-          +-- Checks HashMap serializability
-          |
-          +-- Processes map entries
+          +-- Processes HashMap
           |
           +-- Processes Integer keys
           |
           +-- Processes Product objects
           |
-          +-- Processes included object fields
+          +-- Processes referenced objects
           |
           +-- Tracks object references
+          |
+          +-- Writes metadata
           |
           v
 Serialized Binary Representation
@@ -4042,125 +4346,8 @@ FileOutputStream
 products.ser
 ```
 
-ObjectOutputStream processes the reachable object graph
-according to Java serialization rules.
 
-Shared references and cyclic relationships can be
-represented without endlessly serializing the same object.
-
-
----
-
-## 25. Product Deserialization Example
-
-### Objective
-
-Restore the complete Map<Integer, Product> from a
-serialized binary file.
-
-This completes the object-stream example from the notes.
-
-
-### a. IOUtils.java — Deserialization
-
-Add the following method to the object-stream version
-of IOUtils.
-
-```java
-@SuppressWarnings("unchecked")
-public static Map<Integer, Product> restoreProductDetails(
-        String fileName)
-        throws IOException, ClassNotFoundException {
-
-    File file = new File(fileName);
-
-    if (file.exists() && file.isFile() && file.canRead()) {
-
-        try (ObjectInputStream in =
-                new ObjectInputStream(
-                    new FileInputStream(fileName))) {
-
-            return (Map<Integer, Product>) in.readObject();
-        }
-    }
-
-    return new java.util.HashMap<>();
-}
-```
-
-Deserialization takes place at:
-
-```java
-in.readObject();
-```
-
-Type casting is required because readObject()
-returns Object.
-
-@SuppressWarnings("unchecked") suppresses the generic
-cast warning; it does not perform type validation.
-
-Only deserialize files created by trusted applications.
-For external or untrusted data, prefer safer formats
-such as JSON with appropriate validation.
-
-
-### b. RestoreProductDetails.java
-
-```java
-package com.tester;
-
-import java.util.Map;
-import java.util.Scanner;
-
-import com.app.core.Product;
-
-import static com.utils.IOUtils.*;
-
-public class RestoreProductDetails {
-
-    public static void main(String[] args) {
-
-        try (Scanner sc = new Scanner(System.in)) {
-
-            System.out.println("Enter file name:");
-
-            Map<Integer, Product> map =
-                    restoreProductDetails(sc.nextLine());
-
-            System.out.println("Restored product details:");
-
-            map.forEach((k, v) -> System.out.println(v));
-
-        } catch (Exception e) {
-
-            e.printStackTrace();
-        }
-    }
-}
-```
-
-**Input:**
-
-```
-Enter file name:
-products.ser
-```
-
-**Possible Output:**
-
-```
-Restored product details:
-
-Product [id=101, name=Laptop, productCategory=ELECTRONICS, manufactureDate=2025-01-10, price=55000.0]
-
-Product [id=102, name=Shirt, productCategory=CLOTHING, manufactureDate=2025-02-15, price=1500.0]
-
-Product [id=103, name=Notebook, productCategory=STATIONERY, manufactureDate=2025-03-20, price=100.0]
-```
-
-
-### c. Internal Working of Deserialization
+### j. Internal Working of Deserialization
 
 ```
 products.ser
@@ -4195,64 +4382,295 @@ Java Application
 
 ---
 
-## 26. serialVersionUID
+## 25. Object Graph
 
-serialVersionUID is a version identifier associated
-with a serializable class.
-
-```java
-private static final long serialVersionUID = 1L;
-```
-
-It is used during deserialization to check compatibility
-between the serialized class descriptor and the currently
-loaded class.
-
-If the serialVersionUID values do not match,
-InvalidClassException is thrown.
-
-```
-Serialized Object
-        |
-        | serialVersionUID = 1
-        v
-Deserialization
-        |
-        v
-Current Product Class
-        |
-        | serialVersionUID = 2
-        v
-InvalidClassException
-```
-
-If serialVersionUID is not explicitly declared,
-Java computes a default value.
-
-It is recommended to declare it explicitly.
-
-Matching serialVersionUID values alone do not guarantee
-that every class change is compatible.
-
-
----
-
-## 27. transient Keyword
-
-The transient keyword is used to exclude an instance
-field from default serialization.
+An object graph represents an object and all
+objects referenced directly or indirectly by it.
 
 Example:
 
 ```java
-private transient String password;
+Map<Integer, Product> map =
+        populateMapFromList(populateData());
+
+out.writeObject(map);
 ```
 
-During default deserialization, transient fields receive
-their default values unless explicitly restored.
+
+### a. Internal Memory Representation
+
+```
+STACK                           HEAP
+
+map -----------------------> HashMap Object
+                                   |
+                    +--------------+--------------+
+                    |              |              |
+                  Entry          Entry          Entry
+                    |              |              |
+               Integer Key    Integer Key    Integer Key
+                    |              |              |
+               Product        Product        Product
+                    |              |              |
+                    v              v              v
+              +-----------+  +-----------+  +-----------+
+              | id        |  | id        |  | id        |
+              | name      |  | name      |  | name      |
+              | category  |  | category  |  | category  |
+              | date      |  | date      |  | date      |
+              | price     |  | price     |  | price     |
+              +-----------+  +-----------+  +-----------+
+```
+
+String, Category and LocalDate fields can reference
+additional objects in heap memory.
 
 
-### a. Example
+### b. Object Graph Serialization
+
+```
+writeObject(map)
+       |
+       v
+HashMap
+       |
+       +-- Integer Keys
+       |
+       +-- Product Objects
+                 |
+                 +-- int id
+                 |
+                 +-- String name
+                 |
+                 +-- Category productCategory
+                 |
+                 +-- LocalDate manufactureDate
+                 |
+                 +-- double price
+                 |
+                 +-- Other Referenced Objects
+       |
+       v
+Serialized Binary Stream
+```
+
+
+### c. What If an Object Graph Contains a
+Non-Serializable Object?
+
+Consider a Product class containing an additional
+ShippingDetails reference.
+
+```java
+class ShippingDetails {
+
+    private String address;
+}
+
+class Product implements Serializable {
+
+    private ShippingDetails shippingDetails;
+}
+```
+
+If shippingDetails contains a non-null reference
+to a non-serializable object, default serialization
+normally fails.
+
+```
+HashMap
+   |
+Product (Serializable)
+   |
+ShippingDetails (Not Serializable)
+   |
+NotSerializableException
+```
+
+
+### d. Solutions
+
+Solution 1:
+
+Make ShippingDetails serializable.
+
+```java
+class ShippingDetails implements Serializable {
+
+    private String address;
+}
+```
+
+Solution 2:
+
+Mark the reference as transient if its state
+does not need to be persisted.
+
+```java
+private transient ShippingDetails shippingDetails;
+```
+
+
+### e. Shared References and Cyclic Objects
+
+ObjectOutputStream tracks object references.
+
+If multiple objects refer to the same object,
+Java serialization can preserve that relationship.
+
+It can also handle cyclic references.
+
+```
+Object A --------> Object B
+    ^                  |
+    |                  |
+    +------------------+
+```
+
+Java does not endlessly serialize the same object.
+
+
+---
+
+## 26. transient Keyword
+
+transient is a Java keyword used to exclude
+an instance data member from default serialization.
+
+- Can be applied to primitive fields.
+- Can be applied to reference fields.
+- Used to persist partial state of an object.
+- Transient fields receive default values during
+  ordinary default deserialization.
+
+
+### a. Classroom Example Using Product
+
+Original field:
+
+```java
+private LocalDate manufactureDate;
+```
+
+Updated field:
+
+```java
+private transient LocalDate manufactureDate;
+```
+
+
+### b. Updated Product Fields
+
+```java
+public class Product implements Serializable {
+
+    private static final long serialVersionUID = 1L;
+
+    private int id;
+
+    private String name;
+
+    private Category productCategory;
+
+    private transient LocalDate manufactureDate;
+
+    private double price;
+
+    // Existing constructor, getters and toString()
+}
+```
+
+
+### c. Before Serialization
+
+```
+Product
+   |
+   +-- id              = 101
+   |
+   +-- name            = Laptop
+   |
+   +-- productCategory = ELECTRONICS
+   |
+   +-- manufactureDate = 2025-01-10
+   |
+   +-- price           = 55000.0
+```
+
+
+### d. During Serialization
+
+```
+Product Object
+      |
+      +-- id               --> Serialize
+      |
+      +-- name             --> Serialize
+      |
+      +-- productCategory  --> Serialize
+      |
+      +-- manufactureDate  --> Skip
+      |
+      +-- price            --> Serialize
+      |
+      v
+Serialized Binary File
+```
+
+
+### e. After Deserialization
+
+```
+Product
+   |
+   +-- id              = 101
+   |
+   +-- name            = Laptop
+   |
+   +-- productCategory = ELECTRONICS
+   |
+   +-- manufactureDate = null
+   |
+   +-- price           = 55000.0
+```
+
+manufactureDate becomes null because it is a
+transient reference variable.
+
+To demonstrate this, update Product, serialize
+the populated map again and then deserialize it.
+
+LocalDate itself implements Serializable.
+
+It is marked transient here only to demonstrate
+partial object persistence.
+
+
+### f. Default Values of Transient Fields
+
+| Data Type | Default Value |
+|---|---|
+| byte | 0 |
+| short | 0 |
+| int | 0 |
+| long | 0L |
+| float | 0.0f |
+| double | 0.0 |
+| boolean | false |
+| char | Unicode null character |
+| Reference | null |
+
+
+### g. static vs transient
+
+| static | transient |
+|---|---|
+| Belongs to class | Excludes instance field from serialization |
+| Not part of serialized instance state | Not part of default serialized state |
+| Retains current class-level value | Receives default value during deserialization |
+
+
+### h. Example Demonstrating static and transient
 
 ```java
 import java.io.*;
@@ -4307,7 +4725,7 @@ public class TransientDemo {
 }
 ```
 
-**Output:**
+Output:
 
 ```
 Suraj
@@ -4315,84 +4733,484 @@ null
 XYZ
 ```
 
+Important:
 
-### b. Explanation
+Static fields are not reset to their default values
+by deserialization.
 
-username:
+They retain the current value associated with
+the loaded class.
 
-Serialized and restored.
-
-password:
-
-Not serialized because it is transient.
-
-company:
-
-Not serialized because it is static.
-
-It retains the current class-level value.
-
-
-### c. Default Values of Transient Fields
-
-| Data Type | Default Value |
-|---|---|
-| byte | 0 |
-| short | 0 |
-| int | 0 |
-| long | 0 |
-| float | 0.0 |
-| double | 0.0 |
-| boolean | false |
-| char | Unicode null character |
-| Object reference | null |
-
-transient is not a substitute for proper password
-hashing, encryption or secure credential management.
+transient is not a substitute for encryption
+or secure password management.
 
 
 ---
 
-## 28. Data Streams vs Object Streams
+## 27. Serialization and Inheritance
+
+### a. If Superclass Is Serializable
+
+If a superclass implements Serializable,
+its subclasses automatically inherit Serializable.
+
+```java
+class Parent implements Serializable {
+
+    int a = 10;
+}
+
+class Child extends Parent {
+
+    int b = 20;
+}
+```
+
+```
+Serializable
+      |
+      | implements
+      v
+    Parent
+      |
+      | extends
+      v
+    Child
+```
+
+Child does not need to explicitly implement
+Serializable again.
+
+All included object references must still
+support serialization.
+
+
+### b. If Superclass Is Not Serializable
+
+```java
+class Parent {
+
+    int a = 10;
+
+    Parent() {
+
+        System.out.println("Parent constructor");
+    }
+}
+
+class Child extends Parent implements Serializable {
+
+    int b = 20;
+}
+```
+
+Child can be serialized.
+
+During deserialization:
+
+- Child's serializable fields are restored.
+- Child's constructor is not executed.
+- The accessible no-argument constructor of the
+  first non-serializable superclass is executed.
+- Parent's fields are initialized through normal
+  superclass construction.
+
+
+### c. Complete Example
+
+```java
+import java.io.*;
+
+class Parent {
+
+    int a = 10;
+
+    Parent() {
+
+        System.out.println("Parent constructor");
+    }
+}
+
+class Child extends Parent implements Serializable {
+
+    private static final long serialVersionUID = 1L;
+
+    int b = 20;
+
+    Child() {
+
+        System.out.println("Child constructor");
+    }
+}
+
+public class InheritanceSerializationDemo {
+
+    public static void main(String[] args)
+            throws IOException, ClassNotFoundException {
+
+        Child obj = new Child();
+
+        obj.a = 100;
+
+        obj.b = 200;
+
+        try (ObjectOutputStream out =
+                new ObjectOutputStream(
+                    new FileOutputStream("child.ser"))) {
+
+            out.writeObject(obj);
+        }
+
+        System.out.println("Deserialization:");
+
+        try (ObjectInputStream in =
+                new ObjectInputStream(
+                    new FileInputStream("child.ser"))) {
+
+            Child restored = (Child) in.readObject();
+
+            System.out.println(restored.a);
+
+            System.out.println(restored.b);
+        }
+    }
+}
+```
+
+Output:
+
+```
+Parent constructor
+Child constructor
+Deserialization:
+Parent constructor
+10
+200
+```
+
+Parent's field was not serialized.
+
+Child's field was serialized and restored.
+
+
+### d. What If the Non-Serializable Superclass
+Does Not Have an Accessible No-Argument Constructor?
+
+Deserialization can fail with:
+
+```
+java.io.InvalidClassException
+```
+
+
+---
+
+## 28. serialVersionUID
+
+serialVersionUID is a version identifier associated
+with a serializable class.
+
+```java
+private static final long serialVersionUID = 1L;
+```
+
+It is used to check class compatibility during
+deserialization.
+
+
+### a. Internal Working
+
+```
+Serialized Object
+        |
+        | serialVersionUID = 1
+        v
+Deserialization
+        |
+        v
+Current Product Class
+        |
+        | serialVersionUID = 2
+        v
+InvalidClassException
+```
+
+If the serialVersionUID values do not match,
+InvalidClassException is thrown.
+
+
+### b. Important Points
+
+- If not explicitly declared, Java computes a value.
+- Explicit declaration is recommended.
+- Helps manage class version compatibility.
+- Matching serialVersionUID values alone do not
+  guarantee that all class changes are compatible.
+
+
+---
+
+## 29. ClassNotFoundException During Deserialization
+
+### a. Classroom Scenario
+
+One Java project serializes Product objects.
+
+Another Java project attempts to deserialize them.
+
+However, the second project does not contain
+the required Product class.
+
+Exception:
+
+```
+java.lang.ClassNotFoundException: com.app.core.Product
+```
+
+
+### b. Why Does This Exception Occur?
+
+Serialization stores object state and metadata.
+
+It does not normally store the complete executable
+Java class definition.
+
+During deserialization, the JVM must be able to
+load the required compatible classes.
+
+
+### c. Internal Working
+
+```
+Project 1
+    |
+    +-- Product.class
+    |
+    +-- Category.class
+    |
+    +-- StoreProductDetails
+              |
+              v
+         products.ser
+              |
+              v
+Project 2
+    |
+    +-- RestoreProductDetails
+    |
+    +-- Product.class NOT AVAILABLE
+              |
+              v
+     ObjectInputStream.readObject()
+              |
+              v
+     ClassNotFoundException
+```
+
+
+### d. Solution
+
+Make the required compatible classes available
+on the runtime classpath.
+
+One solution is to export the core classes
+into a JAR file and add it to the second project.
+
+
+---
+
+## 30. JAR File Creation and Usage
+
+JAR stands for Java Archive.
+
+A JAR file packages compiled Java classes,
+resources and metadata into a single file.
+
+Extension:
+
+.jar
+
+
+### a. Why Do We Need a JAR File?
+
+- Reusability of Java classes.
+- Sharing compiled classes between projects.
+- Managing dependencies.
+- Distributing Java libraries.
+- Making classes available during deserialization.
+
+
+### b. Creating a JAR File Using Eclipse / STS
+
+Step 1:
+
+Right-click on the source project or package.
+
+Step 2:
+
+Select Export.
+
+Step 3:
+
+Select Java --> JAR file.
+
+Step 4:
+
+Click Next.
+
+Step 5:
+
+Select the required package.
+
+```
+com.app.core
+     |
+     +-- Product.java
+     |
+     +-- Category.java
+```
+
+Step 6:
+
+Select Export generated class files and resources.
+
+Step 7:
+
+Specify the destination JAR file.
+
+Example:
+
+```
+D:\product.jar
+```
+
+Step 8:
+
+Click Finish.
+
+A library JAR does not require a Main-Class entry.
+
+
+### c. Internal Structure of product.jar
+
+```
+product.jar
+     |
+     +-- META-INF/
+     |       |
+     |       +-- MANIFEST.MF
+     |
+     +-- com/
+           |
+           +-- app/
+                 |
+                 +-- core/
+                       |
+                       +-- Product.class
+                       |
+                       +-- Category.class
+```
+
+
+### d. Adding JAR File to Another Project
+
+1. Right-click on destination project.
+2. Select Build Path.
+3. Select Configure Build Path.
+4. Open Libraries tab.
+5. Select Classpath for a conventional Java project.
+6. Click Add External JARs.
+7. Select product.jar.
+8. Click Apply and Close.
+
+
+### e. Deserialization After Adding JAR
+
+```
+Project 1
+    |
+    +-- Product.class
+    |
+    +-- Category.class
+    |
+    +-- Serialization
+              |
+              v
+         products.ser
+
+Project 2
+    |
+    +-- product.jar
+    |       |
+    |       +-- Product.class
+    |       |
+    |       +-- Category.class
+    |
+    +-- Deserialization
+              |
+              v
+     ObjectInputStream.readObject()
+              |
+              v
+     Required Classes Available
+              |
+              v
+     Restored Product Map
+```
+
+The classes must have compatible serialization
+definitions.
+
+
+### f. JAR File vs Serialized File
+
+| JAR File | Serialized File |
+|---|---|
+| Extension .jar | Common extension .ser |
+| Contains compiled classes | Contains serialized object state |
+| Used for code sharing | Used for object persistence |
+| Contains class definitions | Does not normally contain executable class definitions |
+| Added to classpath | Read using ObjectInputStream |
+
+
+---
+
+## 31. Data Streams vs Object Streams
 
 | Feature | Data Streams | Object Streams |
 |---|---|---|
-| Output class | DataOutputStream | ObjectOutputStream |
-| Input class | DataInputStream | ObjectInputStream |
+| Utility interface | IOUtils | SerIOUtils |
+| Writing class | DataOutputStream | ObjectOutputStream |
+| Reading class | DataInputStream | ObjectInputStream |
+| Store tester | StoreDetails | StoreProductDetails |
+| Restore tester | RestoreDetails | RestoreProductDetails |
 | Primitive data | Supported | Supported |
 | Strings | Supported | Supported |
 | Complete objects | Not directly | Supported |
 | Collections | Manual processing | Supported if serializable |
-| Conversion | Field by field | Object graph |
-| Serialization | No Java object serialization | Yes |
+| Writing approach | Field by field | Object graph |
+| Reading approach | Manual reconstruction | Automatic reconstruction |
 | Serializable required | No | Yes for ordinary objects |
-| Object reconstruction | Manual | Automatic |
-| Metadata | Minimal application-defined format | Serialization metadata |
+| Return type in example | Map<Integer, Product> | Object |
+| Invalid file result | Empty Map | null |
+| Metadata | Application-defined format | Serialization metadata |
 | File size | Often smaller | Often larger |
-| Portability | Defined binary primitive format | Java serialization format |
+| Example file | products.bin | products.ser |
 
 
 ### a. DataOutputStream Approach
 
 ```java
-map.forEach((k, v) -> {
+out.writeInt(v.getId());
 
-    // Handle IOException
+out.writeUTF(v.getName());
 
-    out.writeInt(v.getId());
+out.writeUTF(v.getProductCategory().toString());
 
-    out.writeUTF(v.getName());
+out.writeUTF(v.getManufactureDate().toString());
 
-    out.writeUTF(v.getProductCategory().toString());
-
-    out.writeUTF(v.getManufactureDate().toString());
-
-    out.writeDouble(v.getPrice());
-});
+out.writeDouble(v.getPrice());
 ```
-
-The above is a conceptual snippet showing the fields.
-The complete exception-handling code is in Section 18.
 
 
 ### b. ObjectOutputStream Approach
@@ -4425,58 +5243,13 @@ Map<Integer, Product> map =
         (Map<Integer, Product>) in.readObject();
 ```
 
-Object streams reduce manual field conversion and
-object reconstruction.
+Object streams reduce manual conversion
+and object reconstruction.
 
 
 ---
 
-## 29. Important I/O Exceptions
-
-```
-Throwable
-    |
-    +-- Exception
-           |
-           +-- IOException
-           |      |
-           |      +-- FileNotFoundException
-           |      |
-           |      +-- EOFException
-           |      |
-           |      +-- ObjectStreamException
-           |             |
-           |             +-- NotSerializableException
-           |             |
-           |             +-- InvalidClassException
-           |             |
-           |             +-- StreamCorruptedException
-           |
-           +-- ClassNotFoundException
-           |
-           +-- RuntimeException
-                  |
-                  +-- UncheckedIOException
-                  |
-                  +-- ClassCastException
-```
-
-| Exception | Reason |
-|---|---|
-| IOException | General input/output failure |
-| FileNotFoundException | File missing or cannot be opened |
-| EOFException | End of stream reached before complete data is read |
-| NotSerializableException | Object does not support serialization |
-| InvalidClassException | Serialization class compatibility problem |
-| StreamCorruptedException | Invalid object stream format |
-| ClassNotFoundException | Required class unavailable during deserialization |
-| UncheckedIOException | IOException wrapped as an unchecked exception |
-| ClassCastException | Invalid object type casting |
-
-
----
-
-## 30. Additional Important Points
+## 32. Additional Important I/O Concepts
 
 ### a. Standard I/O Streams
 
@@ -4509,8 +5282,8 @@ System.err.println("Error output");
 
 ### c. RandomAccessFile
 
-RandomAccessFile allows reading and writing data at
-specific positions within a file.
+RandomAccessFile allows reading and writing
+data at specific positions within a file.
 
 It implements DataInput and DataOutput.
 
@@ -4528,8 +5301,8 @@ Modes:
 |---|---|
 | r | Read only |
 | rw | Read and write |
-| rws | Read/write with synchronous content and metadata updates |
-| rwd | Read/write with synchronous content updates |
+| rws | Synchronous content and metadata updates |
+| rwd | Synchronous content updates |
 
 Important methods:
 
@@ -4569,7 +5342,7 @@ try (RandomAccessFile file =
 }
 ```
 
-**Output:**
+Output:
 
 ```
 20
@@ -4580,11 +5353,29 @@ try (RandomAccessFile file =
 
 Introduced in Java 7.
 
-Important classes:
+Important classes and interfaces:
 
 - Path
 - Paths
 - Files
+
+Important Files methods:
+
+| Method | Purpose |
+|---|---|
+| exists() | Check path existence |
+| isRegularFile() | Check regular file |
+| isDirectory() | Check directory |
+| createFile() | Create file |
+| createDirectories() | Create directories |
+| copy() | Copy file |
+| move() | Move file |
+| delete() | Delete file |
+| deleteIfExists() | Delete if present |
+| readAllBytes() | Read entire file as bytes |
+| readAllLines() | Read all lines into List |
+| lines() | Return functional stream of lines |
+| write() | Write data |
 
 Example:
 
@@ -4613,63 +5404,33 @@ public class NIODemo {
 }
 ```
 
-Important Files methods:
-
-| Method | Purpose |
-|---|---|
-| exists() | Check path existence |
-| isRegularFile() | Check regular file |
-| isDirectory() | Check directory |
-| createFile() | Create file |
-| createDirectories() | Create directories |
-| copy() | Copy file |
-| move() | Move file |
-| delete() | Delete file |
-| deleteIfExists() | Delete if present |
-| readAllBytes() | Read entire file as bytes |
-| readAllLines() | Read all lines into List |
-| lines() | Return functional stream of lines |
-| write() | Write data |
-
-Files.lines() returns a resource-backed functional stream.
+Files.lines() returns a resource-backed stream.
 
 It should be closed using try-with-resources.
 
 
-### e. Can We Append Serialized Objects Using FileOutputStream?
+### e. Can We Append Serialized Objects?
+
+Simply creating a new ObjectOutputStream
+in append mode may write an additional stream header.
 
 ```java
 new FileOutputStream("products.ser", true);
 ```
 
-Simply creating a new ObjectOutputStream in append mode
-can write an additional serialization stream header.
-
-This can cause StreamCorruptedException during reading.
+This can cause StreamCorruptedException.
 
 For simple applications:
 
-- Restore the existing collection.
-- Modify the collection.
-- Serialize the updated collection again.
+1. Restore existing collection.
+2. Modify collection.
+3. Serialize updated collection again.
 
-For large or frequently updated datasets, use an
-appropriate database or structured file format.
-
-
-### f. Does Deserialization Call the Constructor?
-
-For ordinary Serializable classes, their constructors
-are not executed during normal deserialization.
-
-The accessible no-argument constructor of the first
-non-serializable superclass is executed.
-
-Externalizable classes follow different rules and
-require a public no-argument constructor.
+For frequently updated data, consider using a
+database or an appropriate structured file format.
 
 
-### g. Serializable vs Externalizable
+### f. Serializable vs Externalizable
 
 | Serializable | Externalizable |
 |---|---|
@@ -4691,17 +5452,78 @@ void readExternal(ObjectInput in)
 ```
 
 
+### g. Important I/O Exceptions
+
+```
+Throwable
+    |
+    +-- Exception
+           |
+           +-- IOException
+           |      |
+           |      +-- FileNotFoundException
+           |      |
+           |      +-- EOFException
+           |      |
+           |      +-- ObjectStreamException
+           |             |
+           |             +-- NotSerializableException
+           |             |
+           |             +-- InvalidClassException
+           |             |
+           |             +-- StreamCorruptedException
+           |
+           +-- ReflectiveOperationException
+           |      |
+           |      +-- ClassNotFoundException
+           |
+           +-- RuntimeException
+                  |
+                  +-- UncheckedIOException
+                  |
+                  +-- ClassCastException
+```
+
+| Exception | Reason |
+|---|---|
+| IOException | General I/O failure |
+| FileNotFoundException | File missing or cannot be opened |
+| EOFException | Unexpected end of input |
+| NotSerializableException | Object does not support serialization |
+| InvalidClassException | Class compatibility or constructor problem |
+| StreamCorruptedException | Invalid object stream format |
+| ClassNotFoundException | Required class unavailable |
+| UncheckedIOException | IOException wrapped as unchecked exception |
+| ClassCastException | Invalid object type casting |
+
+
+### h. Security Considerations
+
+- Serialization does not encrypt data.
+- Do not deserialize untrusted files.
+- Java deserialization can introduce security risks.
+- Use safer structured formats with validation
+  when exchanging untrusted external data.
+- transient is not a complete security mechanism.
+
+
 ---
 
-## 31. Important Interview Questions
+## 33. Important Interview Questions
 
-### Q1. What is a stream in Java I/O?
+### Q1. What Is a Functional Stream?
 
-A stream is a data transfer medium between a Java
-application and a data source or data destination.
+A sequence of elements supporting functional-style
+data processing.
 
 
-### Q2. What are the types of I/O streams?
+### Q2. What Is a Stream in Java I/O?
+
+A data transfer medium between a Java application
+and a data source or destination.
+
+
+### Q3. What Are the Types of I/O Streams?
 
 Based on functionality:
 
@@ -4715,79 +5537,80 @@ Based on data type:
 - Character streams
 
 
-### Q3. What is a node stream?
+### Q4. What Is a Node Stream?
 
-A stream directly connected to a data source or
-destination is called a node stream.
+A stream directly connected to a data source
+or destination.
 
 
-### Q4. How do node streams act as device handlers?
+### Q5. How Do Node Streams Act as Device Handlers?
 
 They provide access to:
 
-1. Disk storage devices.
-2. Memory as a device.
-3. Network interfaces through sockets.
+1. Disk Storage Devices
+2. Memory as a Device
+3. Network Interface
 
 
-### Q5. What is a buffering stream?
+### Q6. What Is a Buffering Stream?
 
-A processing stream that temporarily stores data
-in an internal buffer to improve I/O performance.
-
-
-### Q6. What is a pipe?
-
-A communication channel that allows two threads
-to transfer data through connected streams.
+A processing stream that temporarily stores
+data in a buffer to improve I/O performance.
 
 
-### Q7. Why does InputStream.read() return int?
+### Q7. What Is a Pipe?
+
+A communication channel allowing threads
+to exchange data through connected streams.
+
+
+### Q8. Why Does InputStream.read() Return int?
 
 To represent all 256 byte values and -1 for EOF.
 
 
-### Q8. What is EOF?
+### Q9. What Is EOF?
 
-EOF stands for End of File or end of the input stream.
+End of File or end of the input stream.
 
 
-### Q9. What does BufferedReader.readLine() return at EOF?
+### Q10. What Does BufferedReader.readLine() Return at EOF?
 
 null.
 
 
-### Q10. What does InputStream.read() return at EOF?
+### Q11. What Does InputStream.read() Return at EOF?
 
 -1.
 
 
-### Q11. What is the purpose of BufferedReader.lines()?
+### Q12. What Is the Purpose of BufferedReader.lines()?
 
-It returns a functional Stream<String> containing
-the lines read from BufferedReader.
+It returns a functional Stream<String> of file lines.
 
 
-### Q12. What is stream chaining?
+### Q13. What Is Stream Chaining?
 
 Connecting multiple streams to provide buffering,
-conversion or other additional functionality.
+conversion or additional functionality.
 
 
-### Q13. Why use PrintWriter instead of BufferedWriter?
+### Q14. Why Use PrintWriter Instead of BufferedWriter?
 
-PrintWriter supports print(), println(), printf(),
-automatic conversion to text and optional auto-flushing.
+PrintWriter supports print(), println(), printf()
+and automatic conversion of values into text.
 
 
-### Q14. Does PrintWriter propagate IOException during writing?
+### Q15. Does PrintWriter Throw IOException While Writing?
 
-Normally no. It records I/O errors internally.
+Normally no.
+
+It records I/O errors internally.
 
 Use checkError() to detect them.
 
 
-### Q15. What is the difference between flush() and close()?
+### Q16. What Is the Difference Between flush() and close()?
 
 flush() transfers pending buffered output.
 
@@ -4795,154 +5618,254 @@ close() releases resources and prevents further
 normal use of the stream.
 
 
-### Q16. What is DataOutputStream?
+### Q17. What Is DataOutputStream?
 
-A processing stream used to write primitive values
-and strings in a binary format.
-
-
-### Q17. What is DataInputStream?
-
-A processing stream used to read primitive values
-and strings from a compatible binary format.
+A processing stream used to write primitive
+values and strings into binary data.
 
 
-### Q18. Why must reading and writing order match?
+### Q18. What Is DataInputStream?
 
-Binary data is interpreted according to the type
-and order of the read operations.
-
-
-### Q19. What is EOFException?
-
-A checked exception indicating that the input stream
-ended before a required value could be fully read.
+A processing stream used to read primitive
+values and strings from compatible binary data.
 
 
-### Q20. Why is try-catch required inside map.forEach()?
+### Q19. Why Must Reading and Writing Order Match?
 
-BiConsumer.accept() does not declare checked exceptions,
-but DataOutputStream methods can throw IOException.
-
-
-### Q21. What is serialization?
-
-Conversion of a Java object into its equivalent
-serialized binary representation.
+Binary data is interpreted according to the
+type and order of read operations.
 
 
-### Q22. What is deserialization?
+### Q20. What Is EOFException?
 
-Reconstruction of a Java object from its serialized
-binary representation.
+A checked exception indicating that input ended
+before a required value could be fully read.
 
 
-### Q23. What is persistence?
+### Q21. Why Is try-catch Required Inside map.forEach()?
 
-Saving object state or application data so that
+BiConsumer.accept() does not declare checked
+exceptions, but I/O methods can throw IOException.
+
+
+### Q22. What Is Persistence?
+
+Saving application data or object state so that
 it can be restored later.
 
 
-### Q24. Which class performs serialization?
+### Q23. What Is Serialization?
+
+Converting Java object state into its serialized
+binary representation.
+
+
+### Q24. What Is Deserialization?
+
+Reconstructing Java objects from serialized
+binary data.
+
+
+### Q25. Which Class Performs Serialization?
 
 ObjectOutputStream.
 
 
-### Q25. Which class performs deserialization?
+### Q26. Which Class Performs Deserialization?
 
 ObjectInputStream.
 
 
-### Q26. What is Serializable?
+### Q27. What Is Serializable?
 
-A marker interface that marks a class as eligible
-for Java serialization.
-
-
-### Q27. Why is Serializable a marker interface?
-
-It does not contain any methods. It provides type
-information used by the serialization mechanism.
+A marker interface that marks a class as
+eligible for serialization.
 
 
-### Q28. What happens if Product does not implement Serializable?
+### Q28. Why Is Serializable a Marker Interface?
 
-Writing a map containing such Product objects using
-writeObject() normally throws NotSerializableException.
+It does not contain methods and provides type
+information to the serialization mechanism.
 
 
-### Q29. Are static fields serialized?
+### Q29. What Happens If Product Is Not Serializable?
+
+Writing a map containing such Product objects
+normally throws NotSerializableException.
+
+
+### Q30. What Is an Object Graph?
+
+An object and all directly or indirectly
+referenced objects form an object graph.
+
+
+### Q31. Can a HashMap Containing Non-Serializable
+Objects Be Serialized?
+
+Normally no.
+
+Serialization fails with NotSerializableException.
+
+
+### Q32. What Is the Purpose of transient?
+
+To exclude an instance field from default
+serialization.
+
+
+### Q33. What Happens to a Transient Reference
+After Deserialization?
+
+It receives null during ordinary default
+deserialization.
+
+
+### Q34. Are Static Fields Serialized?
 
 No. Static fields belong to the class.
 
 
-### Q30. Are transient fields serialized?
+### Q35. Are Static Fields Reset During Deserialization?
 
-Not by default.
+No. They retain the current class-level value.
 
 
-### Q31. What is serialVersionUID?
+### Q36. What Is serialVersionUID?
 
 A version identifier used to check serialization
-class compatibility during deserialization.
+class compatibility.
 
 
-### Q32. Can an entire HashMap be serialized?
+### Q37. Why Is Object Class Not Serializable?
 
-Yes, provided the map and the included keys and
-values support serialization.
-
-
-### Q33. Why is Object class not Serializable?
-
-Not all Java objects are suitable for serialization.
-Classes explicitly opt in to serialization.
+Not every Java object is suitable for serialization.
 
 
-### Q34. Does File class read or write file contents?
+### Q38. Is LocalDate Serializable?
+
+Yes.
+
+
+### Q39. Does Serialization Store Java Bytecode?
+
+Ordinary serialization stores object state and
+metadata, not complete executable class definitions.
+
+
+### Q40. Why Does ClassNotFoundException Occur
+During Deserialization?
+
+Because a required class is unavailable to the
+class-loading mechanism.
+
+
+### Q41. How Can We Resolve ClassNotFoundException?
+
+Make the required compatible classes available
+on the runtime classpath, for example using a JAR.
+
+
+### Q42. What Is a JAR File?
+
+A Java Archive containing compiled classes,
+resources and metadata.
+
+
+### Q43. What Is the Difference Between .jar and .ser?
+
+.jar contains compiled classes and resources.
+
+.ser contains serialized object state and metadata.
+
+
+### Q44. Can a Subclass Be Serializable If Its
+Superclass Is Not Serializable?
+
+Yes.
+
+The first non-serializable superclass must have
+an accessible no-argument constructor for ordinary
+deserialization.
+
+
+### Q45. Does Deserialization Execute Constructors?
+
+Constructors of ordinary Serializable classes
+are not executed.
+
+The accessible no-argument constructor of the
+first non-serializable superclass is executed.
+
+
+### Q46. Does File Class Read or Write File Contents?
 
 No. It represents file and directory pathnames.
 
 
-### Q35. Can a binary file be read using FileReader?
+### Q47. Can a Binary File Be Read Using FileReader?
 
 FileReader attempts to decode bytes as text.
+
 It is unsuitable for arbitrary binary data.
 
 
-### Q36. Can a functional stream be reused?
+### Q48. Can a Functional Stream Be Reused?
 
-No. A stream cannot be reused after it has been consumed.
-
-
-### Q37. Is available() used to detect EOF?
-
-No. It estimates bytes that can be read without blocking.
+No. It cannot be reused after consumption.
 
 
-### Q38. Can ObjectOutputStream write primitive data?
+### Q49. Is available() Used to Detect EOF?
 
-Yes. It also supports DataOutput methods.
+No. It estimates bytes readable without blocking.
 
 
-### Q39. What is the difference between writeUTF() and writeObject()?
+### Q50. Can ObjectOutputStream Write Primitive Data?
+
+Yes. It supports DataOutput methods.
+
+
+### Q51. What Is the Difference Between writeUTF()
+and writeObject()?
 
 writeUTF() writes a string in modified UTF-8 format.
 
 writeObject() writes a serialized object representation.
 
 
-### Q40. Is serialization secure by default?
+### Q52. Why Use Separate IOUtils and SerIOUtils?
+
+IOUtils handles manual binary data conversion.
+
+SerIOUtils handles object serialization
+and deserialization.
+
+
+### Q53. What Is the Difference Between Serializable
+and Externalizable?
+
+Serializable supports default serialization.
+
+Externalizable allows the programmer to control
+the serialization process explicitly.
+
+
+### Q54. Is Serialization the Same as Encryption?
 
 No. Serialization does not encrypt data.
 
-Deserializing untrusted data can introduce serious
-security vulnerabilities.
+
+### Q55. Should We Deserialize Untrusted Files?
+
+No. Deserializing untrusted data can introduce
+serious security vulnerabilities.
 
 
 ---
 
-## 32. Quick Revision Table
+## 34. Quick Revision
+
+### a. Important Classes and Methods
 
 | Requirement | Class / Method |
 |---|---|
@@ -4960,7 +5883,7 @@ security vulnerabilities.
 | Serialization | ObjectOutputStream |
 | Deserialization | ObjectInputStream |
 | Enable serialization | Serializable |
-| Exclude field from serialization | transient |
+| Exclude field | transient |
 | Serialization version | serialVersionUID |
 | File validation | File |
 | Byte-to-character conversion | InputStreamReader |
@@ -4968,101 +5891,138 @@ security vulnerabilities.
 | Thread communication | Piped Streams |
 | Functional processing of file lines | BufferedReader.lines() |
 | Modern file handling | Files and Path |
+| Sharing compiled classes | JAR File |
 
 
----
+### b. Complete Stream Chaining Summary
 
-## 33. Complete Stream Chaining Summary
-
-### Reading Text Data
+Reading Text Data:
 
 ```
 Text File
     |
+    v
 FileReader
     |
+    v
 BufferedReader
     |
+    v
 Java Application
 ```
 
-
-### Writing Text Data
+Writing Text Data:
 
 ```
 Java Application
     |
+    v
 PrintWriter
     |
+    v
 FileWriter
     |
+    v
 Text File
 ```
 
-
-### Writing Primitive Binary Data
+Writing Primitive Binary Data:
 
 ```
 Java Application
     |
+    v
 DataOutputStream
     |
+    v
 BufferedOutputStream
     |
+    v
 FileOutputStream
     |
+    v
 Binary File
 ```
 
-
-### Reading Primitive Binary Data
+Reading Primitive Binary Data:
 
 ```
 Binary File
     |
+    v
 FileInputStream
     |
+    v
 BufferedInputStream
     |
+    v
 DataInputStream
     |
+    v
 Java Application
 ```
 
-
-### Serialization
+Serialization:
 
 ```
 Java Object
     |
+    v
 ObjectOutputStream
     |
+    v
 BufferedOutputStream (Optional)
     |
+    v
 FileOutputStream
     |
+    v
 Serialized Binary File
 ```
 
-
-### Deserialization
+Deserialization:
 
 ```
 Serialized Binary File
     |
+    v
 FileInputStream
     |
+    v
 BufferedInputStream (Optional)
     |
+    v
 ObjectInputStream
     |
+    v
 Java Object
 ```
+
+
+### c. Important Abbreviations
+
+| Abbreviation | Full Form |
+|---|---|
+| FIS | FileInputStream |
+| FOS | FileOutputStream |
+| BIS | BufferedInputStream |
+| BOS | BufferedOutputStream |
+| FR | FileReader |
+| FW | FileWriter |
+| BR | BufferedReader |
+| BW | BufferedWriter |
+| PW | PrintWriter |
+| DIS | DataInputStream |
+| DOS | DataOutputStream |
+| OIS | ObjectInputStream |
+| OOS | ObjectOutputStream |
+| EOF | End of File |
+| JAR | Java Archive |
 
 
 ---
 
-## 34. Learning Outcomes
+## 35. Learning Outcomes
 
 After completing Day 17, we understand:
 
@@ -5070,21 +6030,60 @@ After completing Day 17, we understand:
 - Difference between functional streams and I/O streams.
 - File handling using java.io.
 - Node streams and device handling.
-- Disk, memory and network-based streams.
+- Disk Storage Devices.
+- Memory as a Device.
+- Network Interface.
 - Buffering and conversion streams.
 - Inter-thread communication using pipes.
 - Binary and character stream hierarchies.
-- Important constructors and methods.
+- Important classes, constructors and methods.
 - Chaining of I/O streams.
 - Reading and copying text files.
 - BufferedReader and functional streams.
 - PrintWriter vs BufferedWriter.
-- DataInputStream and DataOutputStream.
+- Try-with-resources.
+- DataOutputStream and DataInputStream.
+- File class and file validation.
 - Storing and restoring Product details.
+- Static utility methods inside interfaces.
+- Persistence and need for object streams.
 - Serialization and deserialization.
 - Serializable marker interface.
-- transient and serialVersionUID.
-- Automatic resource management.
+- Object graph serialization.
+- transient keyword.
+- Serialization and inheritance.
+- serialVersionUID.
+- NotSerializableException.
+- ClassNotFoundException.
+- JAR file creation and usage.
+- Data streams vs object streams.
 - Important I/O exceptions.
 - Modern file handling using NIO.2.
+
+
+---
+
+## Repository Contents
+
+```
+Day17/
+    |
+    +-- README.md
+    |
+    +-- day17_data/
+    |       |
+    |       +-- notes/
+    |       |
+    |       +-- code/
+    |               |
+    |               +-- FunctionalStream/
+    |               |
+    |               +-- FileHandling/
+    |               |
+    |               +-- ProductManagement/
+    |               |
+    |               +-- Serialization/
+    |
+    +-- Day17_lab/
+```
 
