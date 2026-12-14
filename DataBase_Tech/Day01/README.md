@@ -144,19 +144,21 @@ SELECT user, host FROM mysql.user;
 **Structure:**
 
 ```
-Database / Schema (e.g. dacdb)
- └── Tables (e.g. students)
-      ├── Columns  – each column has a data type and zero or more constraints
-      └── Rows     – each row has one value per column
+Database / Schema (iacsd0925)
+ ├── EMP
+ │    ├── Columns – EMPNO, ENAME, JOB, MGR, HIREDATE, SAL, COMM, DEPTNO
+ │    └── Rows – 14 employee records
+ ├── DEPT – 4 department records
+ └── SALGRADE – 5 salary grade records
 ```
 
-Example of the `students` table:
+Example of the `EMP` table (selected columns):
 
-| id | name | marks |
+| EMPNO | ENAME | SAL |
 |---|---|---|
-| 1 | Nitin | 98 |
-| 2 | Sarang | 99 |
-| 3 | Nilesh | 77 |
+| 7369 | SMITH | 800.00 |
+| 7499 | ALLEN | 1600.00 |
+| 7521 | WARD | 1250.00 |
 
 ---
 
@@ -208,10 +210,10 @@ mysql -u edac -pedac
 - By default, **no database is selected**.
 
 ```
-mysql -u edac -pedac dacdb
+mysql -u edac -pedac iacsd0925
 ```
 
-- Logs in as `edac` with password `edac` on the current machine and **activates the database `dacdb`**.
+- Logs in as `edac` with password `edac` on the current machine and **activates the database `iacsd0925`**.
 
 ### c. First Commands
 
@@ -231,7 +233,7 @@ EXIT;
 +----------------+------------+
 ```
 
-`DATABASE()` is `NULL` because no database is selected. If you log in with `dacdb`, it shows `dacdb`.
+`DATABASE()` is `NULL` because no database is selected. If you log in with `iacsd0925`, it shows `iacsd0925`.
 
 ---
 
@@ -240,56 +242,119 @@ EXIT;
 ### a. Create the Table
 
 ```sql
-SHOW TABLES;
+CREATE DATABASE IF NOT EXISTS iacsd0925;
+USE iacsd0925;
 
-CREATE TABLE students(id INT, name CHAR(20), marks DOUBLE);
-
-SHOW TABLES;
+CREATE TABLE EMP (
+    EMPNO INT(4) PRIMARY KEY,
+    ENAME VARCHAR(10),
+    JOB VARCHAR(9),
+    MGR INT(4),
+    HIREDATE DATE,
+    SAL DECIMAL(7,2),
+    COMM DECIMAL(7,2),
+    DEPTNO INT(2)
+);
 ```
 
 ### b. Insert Rows
 
 ```sql
--- one row at a time
-INSERT INTO students VALUES (1, 'Nitin', 98.00);
-INSERT INTO students VALUES (2, 'Sarang', 99.00);
+-- Insert one row
+INSERT INTO EMP VALUES
+    (7369, 'SMITH', 'CLERK', 7902, STR_TO_DATE('17-DEC-1980', '%d-%b-%Y'), 800, NULL, 20);
 
--- many rows in one statement
-INSERT INTO students VALUES (3, 'Nilesh', 77.00), (4, 'Sandeep', 88.00), (5, 'Amit', 90.00);
+-- Insert multiple rows
+INSERT INTO EMP VALUES
+    (7499, 'ALLEN', 'SALESMAN', 7698, STR_TO_DATE('20-FEB-1981', '%d-%b-%Y'), 1600, 300, 30),
+    (7521, 'WARD', 'SALESMAN', 7698, STR_TO_DATE('22-FEB-1981', '%d-%b-%Y'), 1250, 500, 30),
+    (7566, 'JONES', 'MANAGER', 7839, STR_TO_DATE('2-APR-1981', '%d-%b-%Y'), 2975, NULL, 20),
+    (7654, 'MARTIN', 'SALESMAN', 7698, STR_TO_DATE('28-SEP-1981', '%d-%b-%Y'), 1250, 1400, 30),
+    (7782, 'CLARK', 'MANAGER', 7839, STR_TO_DATE('9-JUN-1981', '%d-%b-%Y'), 2450, NULL, 10),
+    (7698, 'BLAKE', 'MANAGER', 7839, STR_TO_DATE('1-MAY-1981', '%d-%b-%Y'), 2850, NULL, 30),
+    (7788, 'SCOTT', 'ANALYST', 7566, STR_TO_DATE('09-DEC-1982', '%d-%b-%Y'), 3000, NULL, 20),
+    (7839, 'KING', 'PRESIDENT', NULL, STR_TO_DATE('17-NOV-1981', '%d-%b-%Y'), 5000, NULL, 10),
+    (7844, 'TURNER', 'SALESMAN', 7698, STR_TO_DATE('8-SEP-1981', '%d-%b-%Y'), 1500, 0, 30),
+    (7876, 'ADAMS', 'CLERK', 7788, STR_TO_DATE('12-JAN-1983', '%d-%b-%Y'), 1100, NULL, 20),
+    (7900, 'JAMES', 'CLERK', 7698, STR_TO_DATE('3-DEC-1981', '%d-%b-%Y'), 950, NULL, 30),
+    (7902, 'FORD', 'ANALYST', 7566, STR_TO_DATE('3-DEC-1981', '%d-%b-%Y'), 3000, NULL, 20),
+    (7934, 'MILLER', 'CLERK', 7782, STR_TO_DATE('23-JAN-1982', '%d-%b-%Y'), 1300, NULL, 10);
 ```
 
-### c. Show the Structure and Data
+### c. Create DEPT and SALGRADE Tables
 
 ```sql
-DESCRIBE students;
-SELECT * FROM students;
+CREATE TABLE DEPT (
+    DEPTNO INT(2) PRIMARY KEY,
+    DNAME VARCHAR(14),
+    LOC VARCHAR(13)
+);
+
+INSERT INTO DEPT VALUES
+    (10, 'ACCOUNTING', 'NEW YORK'),
+    (20, 'RESEARCH', 'DALLAS'),
+    (30, 'SALES', 'CHICAGO'),
+    (40, 'OPERATIONS', 'BOSTON');
+
+CREATE TABLE SALGRADE (
+    GRADE INT PRIMARY KEY,
+    LOSAL INT,
+    HISAL INT
+);
+
+INSERT INTO SALGRADE VALUES
+    (1, 700, 1200),
+    (2, 1201, 1400),
+    (3, 1401, 2000),
+    (4, 2001, 3000),
+    (5, 3001, 9999);
+
+COMMIT;
 ```
 
-**Expected output of `DESCRIBE students;`:**
+### d. Show the Structure and Data
 
-```
-+-------+----------+------+-----+---------+-------+
-| Field | Type     | Null | Key | Default | Extra |
-+-------+----------+------+-----+---------+-------+
-| id    | int      | YES  |     | NULL    |       |
-| name  | char(20) | YES  |     | NULL    |       |
-| marks | double   | YES  |     | NULL    |       |
-+-------+----------+------+-----+---------+-------+
+```sql
+SHOW TABLES;
+DESCRIBE EMP;
+SELECT * FROM EMP;
+DESCRIBE DEPT;
+SELECT * FROM DEPT;
+DESCRIBE SALGRADE;
+SELECT * FROM SALGRADE;
 ```
 
-**Expected output of `SELECT * FROM students;`:**
+**Expected output of `DESCRIBE EMP;` (MySQL 8.0):**
 
-```
-+------+---------+-------+
-| id   | name    | marks |
-+------+---------+-------+
-|    1 | Nitin   |    98 |
-|    2 | Sarang  |    99 |
-|    3 | Nilesh  |    77 |
-|    4 | Sandeep |    88 |
-|    5 | Amit    |    90 |
-+------+---------+-------+
-```
+| Field | Type | Null | Key | Default | Extra |
+|---|---|---|---|---|---|---|
+| EMPNO | int | NO | PRI | NULL | |
+| ENAME | varchar(10) | YES | | NULL | |
+| JOB | varchar(9) | YES | | NULL | |
+| MGR | int | YES | | NULL | |
+| HIREDATE | date | YES | | NULL | |
+| SAL | decimal(7,2) | YES | | NULL | |
+| COMM | decimal(7,2) | YES | | NULL | |
+| DEPTNO | int | YES | | NULL | |
+
+**Expected data of `SELECT * FROM EMP;` (row order is not guaranteed without ORDER BY):**
+
+| EMPNO | ENAME | JOB | MGR | HIREDATE | SAL | COMM | DEPTNO |
+|---|---|---|---|---|---|---|---|
+| 7369 | SMITH | CLERK | 7902 | 1980-12-17 | 800.00 | NULL | 20 |
+| 7499 | ALLEN | SALESMAN | 7698 | 1981-02-20 | 1600.00 | 300.00 | 30 |
+| 7521 | WARD | SALESMAN | 7698 | 1981-02-22 | 1250.00 | 500.00 | 30 |
+| 7566 | JONES | MANAGER | 7839 | 1981-04-02 | 2975.00 | NULL | 20 |
+| 7654 | MARTIN | SALESMAN | 7698 | 1981-09-28 | 1250.00 | 1400.00 | 30 |
+| 7782 | CLARK | MANAGER | 7839 | 1981-06-09 | 2450.00 | NULL | 10 |
+| 7698 | BLAKE | MANAGER | 7839 | 1981-05-01 | 2850.00 | NULL | 30 |
+| 7788 | SCOTT | ANALYST | 7566 | 1982-12-09 | 3000.00 | NULL | 20 |
+| 7839 | KING | PRESIDENT | NULL | 1981-11-17 | 5000.00 | NULL | 10 |
+| 7844 | TURNER | SALESMAN | 7698 | 1981-09-08 | 1500.00 | 0.00 | 30 |
+| 7876 | ADAMS | CLERK | 7788 | 1983-01-12 | 1100.00 | NULL | 20 |
+| 7900 | JAMES | CLERK | 7698 | 1981-12-03 | 950.00 | NULL | 30 |
+| 7902 | FORD | ANALYST | 7566 | 1981-12-03 | 3000.00 | NULL | 20 |
+| 7934 | MILLER | CLERK | 7782 | 1982-01-23 | 1300.00 | NULL | 10 |
 
 ---
 
@@ -299,25 +364,22 @@ The `SOURCE` command runs a `.sql` script file from the MySQL client.
 
 ```sql
 -- SOURCE /path/to/the/sql/file
-SOURCE D:\pgdiploma\edac-dbt\data\classwork-db.sql
+SOURCE D:/path/to/iacsd0925.sql
 
 SHOW TABLES;
 
-SELECT * FROM books;
+SELECT * FROM EMP;
 ```
 
-### a. Tables Created by `classwork-db.sql`
+### a. Tables Created by `iacsd0925.sql`
 
 | Table | Columns | Rows |
 |---|---|---|
-| `books` | `id INT(4) PRIMARY KEY`, `name`, `author`, `subject` (`VARCHAR(50)`), `price FLOAT(7,3)` | 13 |
-| `dept` | `deptno INT(4)`, `dname VARCHAR(40)`, `loc VARCHAR(40)` | 4 |
-| `emp` | `empno`, `ename`, `job`, `mgr`, `hire DATE`, `sal DECIMAL(8,2)`, `comm DECIMAL(8,2)`, `deptno` | 14 |
-| `bonus` | `ename`, `job`, `sal`, `comm` | 0 |
-| `salgrade` | `grade`, `losal`, `hisal` | 5 |
-| `dummy` | `dummy INT` | 1 |
+| `EMP` | `EMPNO`, `ENAME`, `JOB`, `MGR`, `HIREDATE`, `SAL`, `COMM`, `DEPTNO` | 14 |
+| `DEPT` | `DEPTNO`, `DNAME`, `LOC` | 4 |
+| `SALGRADE` | `GRADE`, `LOSAL`, `HISAL` | 5 |
 
-The script starts with `DROP TABLE IF EXISTS ...` for every table, so it can be run again safely.
+The supplied script creates the database if it does not exist. It does not drop existing tables; run it on a fresh database to avoid table-exists or duplicate-key errors.
 
 ### b. Sample Data
 
@@ -365,7 +427,7 @@ SOURCE /path/to/hr-db.sql
 
 Repeat the same steps for `northwind` and `sales`.
 
-**Why `root` is used:** only an admin can create a database and grant privileges. The `edac` user can then work in the database.
+**Why `root` is used:** an account needs the appropriate CREATE and GRANT privileges to create a database and grant privileges. The `edac` user can then work in the database.
 
 ---
 
@@ -376,13 +438,13 @@ Repeat the same steps for `northwind` and `sales`.
 | Command | Purpose |
 |---|---|
 | `SHOW DATABASES;` | List all databases you can see |
-| `CREATE DATABASE dacdb;` | Create a database |
-| `USE dacdb;` | Select a database to work in |
+| `CREATE DATABASE iacsd0925;` | Create a database |
+| `USE iacsd0925;` | Select a database to work in |
 | `SELECT DATABASE();` | Show the current database |
 | `SHOW TABLES;` | List tables in the current database |
 | `DESCRIBE tbl;` or `DESC tbl;` | Show table structure |
 | `SHOW CREATE TABLE tbl;` | Show the full `CREATE TABLE` statement |
-| `DROP DATABASE dacdb;` | Delete a database with all its tables |
+| `DROP DATABASE example_db;` | Delete a database with all its tables (destructive) |
 | `SHOW GRANTS FOR edac@localhost;` | Show the privileges of a user |
 | `SELECT VERSION();` | Show the server version |
 
@@ -392,7 +454,7 @@ Repeat the same steps for `northwind` and `sales`.
 |---|---|
 | `INT` | Whole numbers |
 | `DOUBLE` and `FLOAT` | Approximate decimals (can have rounding errors) |
-| `DECIMAL(p,s)` | Exact decimals, best for money (`DECIMAL(8,2)` holds up to 999999.99) |
+| `DECIMAL(p,s)` | Exact decimals, best for money (`DECIMAL(7,2)` holds up to 99999.99) |
 | `CHAR(n)` | Fixed length text, padded with spaces |
 | `VARCHAR(n)` | Variable length text |
 | `DATE` | `YYYY-MM-DD` |
@@ -404,7 +466,7 @@ Repeat the same steps for `northwind` and `sales`.
 
 | Constraint | Meaning |
 |---|---|
-| `PRIMARY KEY` | Unique and not `NULL`; identifies each row (used in `books.id`) |
+| `PRIMARY KEY` | Unique and not `NULL`; identifies each row (used in `EMP.EMPNO`) |
 | `NOT NULL` | The column cannot be empty |
 | `UNIQUE` | No duplicate values |
 | `DEFAULT` | Value used when none is given |
@@ -430,7 +492,7 @@ Repeat the same steps for `northwind` and `sales`.
 
 - **`mysqld`** is the server and **`mysql`** is the command line client.
 - The server listens on **port 3306** by default.
-- You can run a script without opening the client: `mysql -u edac -p dacdb < classwork-db.sql`.
+- You can run a script without opening the client: `mysql -u edac -p iacsd0925 < iacsd0925.sql`.
 
 ### 7. ACID Properties of a Transaction
 
@@ -522,8 +584,7 @@ After Day 1, you can:
 Day1/
  ├── README.md             – this file
  ├── day01.md              – class notes (commands and SQL)
- ├── students.sql          – create and insert statements for the students table
- ├── classwork-db.sql      – books, dept, emp, bonus, salgrade, dummy tables
+ ├── iacsd0925.sql      – EMP, DEPT and SALGRADE tables
  ├── hr-db.sql             – lab assignment script (hr database)
  ├── northwind-db.sql      – lab assignment script (northwind database)
  └── sales-db.sql          – lab assignment script (sales database)
