@@ -1,8 +1,8 @@
-# Day 2 – Database Technologies (MySQL) : Data Types, CREATE TABLE, INSERT and SELECT
+# Day 2 – Database Technologies (MySQL) – Part 1: Data Types, CREATE TABLE, INSERT and SELECT
 
 ## Topics Covered
 
-1. Setup: database and class data
+1. Setup: database and sample data
 2. MySQL data types
 3. CHAR vs VARCHAR vs TEXT
 4. DDL – CREATE TABLE
@@ -11,14 +11,14 @@
 7. DQL – SELECT basics (how SELECT works, columns, alias, computed columns, CASE)
 
 > **How to read this file:** every point has a simple explanation, then the query, what the query does, and its output.
-> The outputs shown are the **expected outputs worked out from your class data** (`classwork-db.sql`). Row order is the order in which rows were inserted, because no `ORDER BY` is used.
+> The outputs shown are the **expected outputs for the sample data** in `classwork-db.sql`. Row order is the order in which rows were inserted, because no `ORDER BY` is used.
 > Spacing and some messages may differ slightly between MySQL versions (for example `DESCRIBE` shows `int` in MySQL 8 and `int(11)` in older versions).
 
 ---
 
-## 1. Setup: Database and Class Data
+## 1. Setup: Database and Sample Data
 
-Before the queries, log in as the `edac` user and load the class data (done on Day 1):
+Before the queries, log in as the `edac` user and load the sample data (done on Day 1):
 
 ```
 mysql -u edac -pedac dacdb
@@ -29,7 +29,7 @@ USE dacdb;
 SHOW TABLES;
 ```
 
-**What it does:** `USE` selects the database to work in. `SHOW TABLES` lists the tables that were created by the class script.
+**What it does:** `USE` selects the database to work in. `SHOW TABLES` lists the tables that were created by the sample data script.
 
 **Expected output:**
 
@@ -65,6 +65,23 @@ Every RDBMS has similar data types, but **not the same names**:
 
 MySQL data types are grouped into six categories:
 
+```mermaid
+flowchart TD
+    A["MySQL data types"] --> B["Numeric - integers"]
+    A --> C["Numeric - floating point"]
+    A --> D["Date and time"]
+    A --> E["String"]
+    A --> F["Binary"]
+    A --> G["Miscellaneous"]
+    B --> B1["TINYINT 1 byte<br/>SMALLINT 2 bytes<br/>MEDIUMINT 3 bytes<br/>INT 4 bytes<br/>BIGINT 8 bytes<br/>BIT n bits"]
+    C --> C1["FLOAT 4 bytes (approximate)<br/>DOUBLE 8 bytes (approximate)<br/>DECIMAL m,n (exact)"]
+    D --> D1["DATE, TIME, DATETIME<br/>TIMESTAMP, YEAR"]
+    E --> E1["CHAR, VARCHAR<br/>TINYTEXT, TEXT<br/>MEDIUMTEXT, LONGTEXT"]
+    F --> F1["BINARY, VARBINARY<br/>TINYBLOB, BLOB<br/>MEDIUMBLOB, LONGBLOB"]
+    G --> G1["ENUM, SET"]
+```
+
+
 | Category | Types |
 |---|---|
 | Numeric – integers | `TINYINT`, `SMALLINT`, `MEDIUMINT`, `INT`, `BIGINT`, `BIT(n)` |
@@ -89,11 +106,21 @@ MySQL data types are grouped into six categories:
 - Integer types are **signed by default** (they can hold negative numbers).
 - Add the keyword **`UNSIGNED`** to allow only zero and positive numbers. This doubles the maximum value.
 
+**Diagram: range of `TINYINT` (1 byte = 8 bits = 256 different values)**
+
+```
+Signed (default):   -128 ───────────────── 0 ───────────────── 127
+
+Unsigned:                                  0 ───────────────────────────────── 255
+```
+
+The same 256 values are available in both cases. Signed shifts half of them to negative numbers, and unsigned uses all of them for zero and positive numbers.
+
 ```sql
 CREATE TABLE t1(c1 SMALLINT UNSIGNED, c2 INT UNSIGNED);
 ```
 
-**What it does:** Creates a table with two unsigned integer columns (your slide example).
+**What it does:** Creates a table with two unsigned integer columns.
 
 **Expected output:**
 
@@ -168,6 +195,19 @@ SELECT * FROM t1;
 
 - `FLOAT` and `DOUBLE` follow the **IEEE-754** format, so some decimal values (like 0.1) cannot be stored exactly.
 - **`DECIMAL(m,n)`**: `m` is the **total number of digits** and `n` is the digits **after the decimal point**. So `DECIMAL(8,3)` means 8 digits in total: 5 before the point and 3 after it.
+
+**Diagram: `DECIMAL(8,3)`**
+
+```
+        1 2 3 4 5 . 6 7 8
+        └───┬───┘   └─┬─┘
+       5 digits      3 digits
+     before the point  after the point
+        └────── 8 digits in total ──────┘
+
+12345.678   fits           (5 digits before, 3 after)
+123456.789  out of range   (6 digits before the point)
+```
 
 ```sql
 CREATE TABLE t2(col DECIMAL(8,3));
@@ -349,15 +389,21 @@ SELECT * FROM t4;
 | `MEDIUMTEXT` | 16 MB | Variable length, slower access |
 | `LONGTEXT` | 4 GB | Variable length, slower access |
 
-**Size of a character depends on the charset** (from your notes):
+**Size of a character depends on the charset:**
 
-| Charset | Bytes per character |
+| Character set | Bytes per character |
 |---|---|
-| ASCII | 1 byte |
-| Unicode | 2 bytes (your note) |
-| EBCDIC / multi-byte (MBCS) | up to 4 bytes (your note) |
+| ASCII / `latin1` | 1 byte |
+| Unicode in fixed 2-byte form (UCS-2 / UTF-16) | 2 bytes |
+| Multi-byte character set (MBCS), for example `utf8mb4` | 1 to 4 bytes |
 
-(See the "Points to Check" table at the end: MySQL's real values are `latin1` = 1 byte, `utf8mb4` = 1 to 4 bytes.)
+```
+VARCHAR(10) column                        Maximum space for the text
+  latin1   (1 byte per character)   ──►   10 characters x 1 = 10 bytes
+  utf8mb4  (up to 4 bytes per char) ──►   10 characters x 4 = 40 bytes
+```
+
+`utf8mb4` is the default in MySQL 8. English letters take 1 byte, most Indian-language letters take 3 bytes, and emoji take 4 bytes.
 
 ### 2.5 Binary Types
 
@@ -438,19 +484,30 @@ SELECT * FROM t5;
 | Speed | **Very fast** | Slower than `CHAR` | **Very slow** |
 | Indexing | Good | Good | **Not ideal** |
 
-**Your diagram explained:** for `CREATE TABLE test(c1 CHAR(10), c2 VARCHAR(10), c3 TEXT(10))` and the value `ABCD`:
+**Diagram: how one row is stored.** Table `test(c1 CHAR(10), c2 VARCHAR(10), c3 TEXT(10))` with the value `ABCD` stored in every column:
 
 ```
-[ A B C D . . . . . . ] [ 4 | A B C D ] [ * ] ──► [ A B C D ]   (outside the row)
-   c1: CHAR (10 reserved)   c2: VARCHAR      c3: TEXT (pointer)
+ Inside the row (inline storage)                                             Outside the row
+ ┌───────────────────────────────┬─────────────────────┬─────────────┐
+ │ c1  CHAR(10)                  │ c2  VARCHAR(10)     │ c3  TEXT    │
+ ├───────────────────────────────┼─────────────────────┼─────────────┤
+ │ A  B  C  D  _  _  _  _  _  _  │ 4 | A  B  C  D      │ pointer     │ ───►  ┌────────────┐
+ └───────────────────────────────┴─────────────────────┴─────────────┘       │ A  B  C  D │
+   10 slots always reserved      length + characters                         └────────────┘
+   (6 slots unused)              (5 slots used)                              external storage
 ```
+
+- `c1` (`CHAR`) always reserves all 10 slots. The unused slots are wasted, but access is very fast because the size is fixed.
+- `c2` (`VARCHAR`) keeps the length (4) and the 4 characters. It uses less space but is slightly slower than `CHAR`.
+- `c3` (`TEXT`) keeps only a pointer inside the row. The characters live in external storage, so access is slow.
+- `TEXT(10)` is converted by MySQL to **`TINYTEXT`** (up to 255 characters), the smallest `TEXT` type that can hold 10 characters.
 
 - `c1` always reserves 10 characters.
 - `c2` keeps the length (4) and the 4 characters.
 - `c3` keeps only a pointer. The characters live in external storage.
 - `TEXT(10)` is converted by MySQL to **`TINYTEXT`** (up to 255 characters), the smallest TEXT type that can hold 10 characters.
 
-**Slide example:**
+**Example:**
 
 ```sql
 CREATE TABLE temp(c1 CHAR(4), c2 VARCHAR(4), c3 TEXT(4));
@@ -495,7 +552,7 @@ INSERT INTO temp VALUES ('abcd', 'abcd', 'abcdef');
 Query OK, 1 row affected (0.00 sec)
 ```
 
-**Class example with errors (from your screenshot):**
+**Example with errors:**
 
 ```sql
 CREATE TABLE test(c1 CHAR(10), c2 VARCHAR(10), c3 TEXT(10));
@@ -579,7 +636,7 @@ SELECT * FROM test;
 DESCRIBE test;
 ```
 
-**What it does:** `c3` is shown as `tinytext`, as circled in your screenshot.
+**What it does:** `c3` is shown as `tinytext`.
 
 **Expected output:**
 
@@ -708,7 +765,7 @@ ERROR 1366 (HY000): Incorrect double value: 'digvijay' for column 'marks' at row
 INSERT INTO students(marks, id, name) VALUES (90, 7, 'digvijay');
 ```
 
-**What it does:** When you list the columns, the values must follow **your listed order**, so the order of values no longer has to match the table.
+**What it does:** When you list the columns, the values must follow **the listed order**, so the order of values no longer has to match the table.
 
 **Expected output:**
 
@@ -768,7 +825,7 @@ Query OK, 3 rows affected (0.00 sec)
 Records: 3  Duplicates: 0  Warnings: 0
 ```
 
-### 5.6 Insert `NULL` yourself
+### 5.6 Insert `NULL` explicitly
 
 ```sql
 INSERT INTO students(id, name, marks) VALUES (12, NULL, NULL);
@@ -786,7 +843,7 @@ Query OK, 1 row affected (0.00 sec)
 SELECT * FROM students;
 ```
 
-**What it does:** The final table has 12 rows, as in your screenshot.
+**What it does:** The final table has 12 rows.
 
 **Expected output:**
 
@@ -825,6 +882,24 @@ INSERT INTO newtablename(c1, c2) SELECT c1, c2 FROM oldtablename;
 
 - **First form:** the **count and order of columns** in the new table must be the same as in the old table.
 - **Second form:** only columns `c1` and `c2` of the old table are copied into columns `c1` and `c2` of the new table.
+
+**Diagram: `INSERT INTO newstudents(roll, name) SELECT id, name FROM students;`**
+
+```mermaid
+flowchart LR
+    subgraph OLD["students (12 rows)"]
+        A1["id"]
+        A2["name"]
+        A3["marks"]
+    end
+    subgraph NEW["newstudents"]
+        B1["roll"]
+        B2["name"]
+    end
+    A1 -->|copied| B1
+    A2 -->|copied| B2
+    A3 -.->|not selected, so not copied| X(("-"))
+```
 
 ```sql
 CREATE TABLE newstudents(roll INT, name CHAR(20));
@@ -885,15 +960,20 @@ SELECT * FROM newstudents;
 
 **Simple meaning:** `SELECT` reads data from a table and shows it. It **never changes** the data (no insert, update or delete).
 
-### 7.1 How SELECT Works (your diagram)
+### 7.1 How SELECT Works
 
-```
- Client (mysql)                      Server (mysqld)                 Disk
-      │ 1. SELECT query (SQL) ─────────►│                               │
-      │                                  │ 2. reads the rows ◄───────────│
-      │                                  │    builds the result set      │
-      │◄──── 3. result (rows) ───────────│    in memory                  │
-      │ 4. client displays the table     │                               │
+```mermaid
+sequenceDiagram
+    participant C as Client (mysql)
+    participant S as Server (mysqld)
+    participant D as Disk (table files)
+    C->>S: 1. SELECT query (SQL)
+    S->>D: 2. read the required rows
+    D-->>S: rows
+    Note over S: builds the result set in memory
+    S-->>C: 3. result set
+    Note over C: 4. shows the rows as a table
+    Note over D: rows are only read, never inserted, updated or deleted
 ```
 
 1. The client sends the `SELECT` query to the server.
@@ -1162,7 +1242,7 @@ SELECT id, name, price, price * 0.05 FROM books;
 13 rows in set (0.00 sec)
 ```
 
-**Note:** `price` is a `FLOAT` (approximate), so the result of the multiplication can show extra tiny digits at the end. The last digits may differ slightly on your machine. To get a clean value, use `ROUND()` (see below).
+**Note:** `price` is a `FLOAT` (approximate), so the result of the multiplication can show extra tiny digits at the end. The last digits may differ slightly between machines. To get a clean value, use `ROUND()` (see below).
 
 ```sql
 SELECT id, name, price, price * 0.05 gst FROM books;
@@ -1271,6 +1351,19 @@ FROM table;
 - `CASE` goes **before `FROM`**, in the column list.
 - It must end with **`END`**. Give it a name with `AS`.
 
+**Diagram: how `CASE` decides the category of one employee** (conditions are checked from top to bottom, and the first true one wins):
+
+```mermaid
+flowchart TD
+    A["Take the sal of one row"] --> B{"sal <= 1500 ?"}
+    B -- yes --> P["category = Poor"]
+    B -- no --> C{"sal > 1500 AND sal <= 2500 ?"}
+    C -- yes --> M["category = Middle"]
+    C -- no --> R["ELSE: category = Rich"]
+```
+
+MySQL repeats this for every row of the table.
+
 **Example:** print `empno`, `ename`, `sal` and a category: `sal <= 1500` is **Poor**, above 1500 up to 2500 is **Middle**, above 2500 is **Rich**.
 
 ```sql
@@ -1356,7 +1449,7 @@ FROM emp;
 
 ---
 
-## Important Points Added (Missing from Your Notes)
+## Additional Important Points
 
 ### 1. Choosing a Data Type
 
@@ -1407,15 +1500,15 @@ Both give the same output. `SHOW CREATE TABLE tablename;` shows the full stateme
 
 ---
 
-## Points to Check in Your Notes and Slides
+## Important Clarifications
 
-| Your note or slide | More accurate |
+| Topic | Clarification |
 |---|---|
-| Size of char: Unicode = 2 bytes, EBCDIC = 4 bytes (MBCS) | In MySQL: `latin1` = 1 byte; `utf8mb4` (the default in MySQL 8) = **1 to 4 bytes** per character (English letters take 1, many Indian-language letters take 3, emoji take 4). EBCDIC is an old IBM mainframe encoding and is a single-byte encoding, not 4 bytes. |
-| `VARCHAR(1-65535)` | 65,535 bytes is the limit for the **whole row**, shared by all columns, and counts bytes, not characters. With `utf8mb4` the largest single `VARCHAR` is about 16,383 characters. |
-| `CHAR(1-255)` | Correct (0 to 255). |
-| `INT(4)` in table scripts | The `4` is only a display width and is ignored (deprecated from MySQL 8.0.17). |
-| `-- error` after `INSERT INTO students VALUES (90, 7, 'digvijay');` | Correct. The error comes from `'digvijay'` going into the number column `marks`. |
+| Size of one character | Depends on the character set: `latin1` = 1 byte, `utf8mb4` (default in MySQL 8) = 1 to 4 bytes. EBCDIC is an old IBM mainframe encoding that uses a single byte per character. |
+| `VARCHAR(1-65535)` | 65,535 bytes is the limit for the **whole row**, shared by all columns, and it counts bytes, not characters. With `utf8mb4` the largest single `VARCHAR` is about 16,383 characters. |
+| `INT(4)`, `INT(2)` | The number in brackets is only a display width and has no effect on the range. It is deprecated from MySQL 8.0.17. `INT` is always 4 bytes. |
+| `TEXT(n)` | MySQL converts it to the smallest `TEXT` type that can hold `n` characters (`TEXT(10)` becomes `TINYTEXT`). |
+| Wrong value order in `INSERT` | `INSERT INTO students VALUES (90, 7, 'digvijay');` fails because `'digvijay'` goes into the number column `marks`. |
 
 ---
 
@@ -1473,8 +1566,8 @@ After Part 1 you can:
 ```
 Day2/
  ├── README.md          – this file
- ├── day02.md           – class notes: data types, CREATE TABLE
- ├── day03.md           – class notes: INSERT, INSERT ... SELECT
- ├── day04.md           – class notes: SELECT, alias, computed columns, CASE
+ ├── day02.md           – notes: data types, CREATE TABLE
+ ├── day03.md           – notes: INSERT, INSERT ... SELECT
+ ├── day04.md           – notes: SELECT, alias, computed columns, CASE
  └── classwork-db.sql   – books, dept, emp, bonus, salgrade, dummy tables
 ```
