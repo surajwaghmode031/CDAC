@@ -1,3259 +1,2113 @@
-
-# Day 6 – Database Technologies (MySQL)
+# Day 6 – Database Technologies (MySQL) – Group Functions, GROUP BY, HAVING and Transactions
 
 ## Topics Covered
 
-1. Group Functions (Aggregate Functions)
-2. Limitations of Group Functions
-3. MySQL Configuration – ONLY_FULL_GROUP_BY
-4. GROUP BY Clause
-5. Internal Working of GROUP BY
-6. GROUP BY with Multiple Columns
-7. GROUP BY with WHERE Clause
-8. HAVING Clause
-9. WHERE vs HAVING
-10. GROUP BY with ORDER BY and LIMIT
-11. SELECT Query Execution Order
-12. Transactions
-13. ACID Properties
-14. Transaction Control Language (TCL)
-15. Autocommit
-16. Implicit Commit
-17. Transaction Management with Savepoints
-18. Internal Working of Transactions
-19. Row-Level Locking
-20. Optimistic and Pessimistic Locking
-21. Lock Wait Timeout and Deadlock
-22. Transaction Isolation Levels
-23. Transaction Management using JDBC
-24. Important Interview Questions
+1. Group functions (multi-row / aggregate functions): `COUNT`, `SUM`, `AVG`, `MAX`, `MIN`
+2. Limitations of group functions and the MySQL `sql_mode`
+3. `GROUP BY` clause (single column and multiple columns)
+4. `GROUP BY` with `WHERE`
+5. `HAVING` clause (`WHERE` vs `HAVING`)
+6. `GROUP BY` with `ORDER BY` and `LIMIT`, and the full `SELECT` syntax
+7. Transactions: ACID, `START TRANSACTION`, `COMMIT`, `ROLLBACK`, `autocommit`
+8. Savepoints
+9. Row locking: optimistic and pessimistic locking
+10. Transactions from a Java application (JDBC)
+
+> **How to read this file:** every point has a simple explanation, then the query, what the query does, and its output.
+> The outputs shown are the **expected outputs for the sample data** in `classwork-db.sql` (tables `emp`, `dept`, `books`). The `accounts` table used in the transaction topic is created in the examples.
+> **Row order:** the order of groups in a `GROUP BY` result is **not guaranteed**. Add `ORDER BY` when the order matters. The outputs below show the groups in the order in which they first appear in the table, which is what MySQL 8.0 usually gives.
+> **Login used for the examples:** `mysql -u edac -pedac dacdb`
 
 ---
 
-# 1. Group Functions (Aggregate Functions)
+## 1. Group Functions (Multi-row / Aggregate Functions)
 
-Group functions are functions that operate on a group of rows and return a single result for each group.
+**Simple meaning:** the functions studied before (`UPPER`, `SUBSTRING`, `NOW` ...) work on **one row at a time** and give one output for each row. **Group functions work on a group of rows**: they take the data of **many rows** and give **one single result**. So they are called **multi-row functions**, **group functions** or **aggregate functions** (they do operations like sum, average, maximum, minimum, count and standard deviation).
 
-- Input  : Multiple rows
-- Output : Single value per group
+**Diagram: single-row function vs group function**
 
-Group functions are also called:
-
-- Aggregate Functions
-- Multi-Row Functions
-
-They are used to perform mathematical and statistical operations on table data.
-
-## Diagram: Single-Row Function vs Group Function
-
-```text
-        Single-Row Function
-        ===================
-
-        Input              Output
-
-        SMITH  ──────────► smith
-
-        ALLEN  ──────────► allen
-
-        WARD   ──────────► ward
-
-             LOWER(ename)
-
-        3 rows             3 rows
-
-
-          Group Function
-          ==============
-
-        Input
-
-         800  ──────┐
-                    │
-        1600  ──────┼────► SUM(sal) ────► 3650
-                    │
-        1250  ──────┘
-
-        3 rows                           1 row
+```
+ Single-row function  UPPER(ename)              Group function  SUM(sal)
+ ─────────────────────────────────              ────────────────────────────────
+  SMITH   ──►  SMITH                             800   ─┐
+  allen   ──►  ALLEN                            1600    │
+  Ward    ──►  WARD                             1250    ├──► SUM ──►  29025.00
+  ...     ──►  ...                              ....   ─┘          (14 rows in, 1 row out)
+ (14 rows in, 14 rows out)
 ```
 
-## 1.1 Important Group Functions
-
-| Function | Argument | Return Value |
+| Function | Meaning | Works on |
 |---|---|---|
-| SUM() | Numeric expression | Sum of values |
-| AVG() | Numeric expression | Average of values |
-| MAX() | Column or expression | Maximum value |
-| MIN() | Column or expression | Minimum value |
-| COUNT() | Column, expression or * | Number of values or rows |
-| STDDEV() | Numeric expression | Population standard deviation |
-| VARIANCE() | Numeric expression | Population variance |
+| `COUNT(x)` | Number of rows (non-NULL values of `x`) | any type |
+| `SUM(x)` | Total of the values | numbers |
+| `AVG(x)` | Average of the values | numbers |
+| `MAX(x)` | Highest value | numbers, text, dates |
+| `MIN(x)` | Lowest value | numbers, text, dates |
 
-## Syntax
+**Very important rule: group functions ignore `NULL` values.** (`COUNT(*)` is the only form that counts rows even if every column is `NULL`.)
+
+**Diagram: NULL is ignored (column `comm` of `emp`)**
+
+```
+ comm values :  NULL  300  500  NULL  1400  NULL ... 0 ...   (14 rows, only 4 are not NULL)
+                       │    │          │               │
+                       └────┴──────────┴───────────────┘
+ COUNT(comm) = 4     SUM(comm) = 2200.00     AVG(comm) = 2200 / 4 = 550.000000   (not 2200 / 14)
+```
 
 ```sql
-SELECT aggregate_function(column)
-FROM table_name;
+SELECT COUNT(*), COUNT(empno), COUNT(comm), COUNT(DISTINCT deptno) FROM emp;
 ```
 
-## Example 1: COUNT()
+**What it does:** `COUNT(*)` and `COUNT(empno)` count all 14 rows. `COUNT(comm)` counts only the rows where `comm` is **not NULL** (4 employees). `COUNT(DISTINCT deptno)` counts the different departments (3).
+
+**Expected output:**
+
+```
++----------+--------------+-------------+------------------------+
+| COUNT(*) | COUNT(empno) | COUNT(comm) | COUNT(DISTINCT deptno) |
++----------+--------------+-------------+------------------------+
+|       14 |           14 |           4 |                      3 |
++----------+--------------+-------------+------------------------+
+1 row in set (0.00 sec)
+```
 
 ```sql
-SELECT COUNT(empno) FROM emp;
+SELECT COUNT(comm), COUNT(IFNULL(comm,0)) FROM emp;
 ```
 
-What it does:
+**What it does:** `IFNULL(comm,0)` replaces `NULL` with 0 **before** counting, so now all 14 rows are counted.
 
-Counts the number of employees.
+**Expected output:**
 
-Expected output:
-
-```text
-+--------------+
-| COUNT(empno) |
-+--------------+
-|           14 |
-+--------------+
 ```
-
-## Example 2: SUM()
++-------------+-----------------------+
+| COUNT(comm) | COUNT(IFNULL(comm,0)) |
++-------------+-----------------------+
+|           4 |                    14 |
++-------------+-----------------------+
+1 row in set (0.00 sec)
+```
 
 ```sql
-SELECT SUM(sal) FROM emp;
+SELECT SUM(sal), SUM(comm) FROM emp;
 ```
 
-What it does:
+**What it does:** Total salary of all employees and total commission (the 10 `NULL` commissions are skipped).
 
-Calculates the total salary of all employees.
+**Expected output:**
 
-Expected output:
-
-```text
-+----------+
-| SUM(sal) |
-+----------+
-| 29025.00 |
-+----------+
 ```
-
-## Example 3: AVG()
++----------+-----------+
+| SUM(sal) | SUM(comm) |
++----------+-----------+
+| 29025.00 |   2200.00 |
++----------+-----------+
+1 row in set (0.00 sec)
+```
 
 ```sql
-SELECT ROUND(AVG(sal), 2) AS avg_salary
-FROM emp;
+SELECT AVG(sal), AVG(comm), AVG(IFNULL(comm,0)) FROM emp;
 ```
 
-What it does:
+**What it does:** `AVG(comm)` divides by 4 (only non-NULL values). `AVG(IFNULL(comm,0))` divides by 14, so it gives a different, smaller average. **Choose the one that matches the meaning you need.**
 
-Calculates the average salary and rounds it to two decimal places.
+**Expected output:**
 
-Expected output:
-
-```text
-+------------+
-| avg_salary |
-+------------+
-|    2073.21 |
-+------------+
 ```
-
-## Example 4: MAX() and MIN()
++-------------+------------+---------------------+
+| AVG(sal)    | AVG(comm)  | AVG(IFNULL(comm,0)) |
++-------------+------------+---------------------+
+| 2073.214286 | 550.000000 |          157.142857 |
++-------------+------------+---------------------+
+1 row in set (0.00 sec)
+```
 
 ```sql
-SELECT MAX(sal), MIN(sal)
-FROM emp;
+SELECT MAX(sal), MIN(sal), MAX(ename), MIN(hire) FROM emp;
 ```
 
-Expected output:
+**What it does:** `MAX` and `MIN` also work on text (alphabetical order) and dates (oldest date is the minimum).
 
-```text
-+----------+----------+
-| MAX(sal) | MIN(sal) |
-+----------+----------+
-|  5000.00 |   800.00 |
-+----------+----------+
+**Expected output:**
+
+```
++----------+----------+------------+------------+
+| MAX(sal) | MIN(sal) | MAX(ename) | MIN(hire)  |
++----------+----------+------------+------------+
+|  5000.00 |   800.00 | WARD       | 1980-12-17 |
++----------+----------+------------+------------+
+1 row in set (0.00 sec)
 ```
 
-## Example 5: Multiple Group Functions
+### 1.1 `IFNULL()` and `LEAST()` – single-row functions next to group functions
+
+- `IFNULL(x, value)` gives `value` when `x` is `NULL`, otherwise `x`.
+- `LEAST(a, b, ...)` gives the **smallest of the values of one row**. It is a **single-row function**. `MIN(x)` is a **group function**: it gives the smallest value of a column **over many rows**.
+
+```
+  LEAST(sal, IFNULL(comm,0))  → looks ACROSS the columns of ONE row   (14 rows → 14 results)
+  MIN(x)                      → looks DOWN the rows of ONE column     (14 rows →  1 result)
+```
 
 ```sql
-SELECT COUNT(empno) AS total_emp,
-       SUM(sal) AS total_salary,
-       ROUND(AVG(sal), 2) AS avg_salary,
-       MAX(sal) AS max_salary,
-       MIN(sal) AS min_salary
-FROM emp;
+SELECT IFNULL(comm,0) FROM emp;
 ```
 
-Expected output:
+**What it does:** Every `NULL` commission is shown as 0. One result per row (14 rows).
 
-```text
-+-----------+--------------+------------+------------+------------+
-| total_emp | total_salary | avg_salary | max_salary | min_salary |
-+-----------+--------------+------------+------------+------------+
-|        14 |     29025.00 |    2073.21 |    5000.00 |     800.00 |
-+-----------+--------------+------------+------------+------------+
+**Expected output:**
+
+```
++----------------+
+| IFNULL(comm,0) |
++----------------+
+|           0.00 |
+|         300.00 |
+|         500.00 |
+|           0.00 |
+|        1400.00 |
+|           0.00 |
+|           0.00 |
+|           0.00 |
+|           0.00 |
+|           0.00 |
+|           0.00 |
+|           0.00 |
+|           0.00 |
+|           0.00 |
++----------------+
+14 rows in set (0.00 sec)
+```
+
+```sql
+SELECT LEAST(sal, IFNULL(comm,0)) FROM emp;
+```
+
+**What it does:** For each employee the smaller of salary and commission (0 when there is no commission). One result per row.
+
+**Expected output:**
+
+```
++----------------------------+
+| LEAST(sal, IFNULL(comm,0)) |
++----------------------------+
+|                       0.00 |
+|                     300.00 |
+|                     500.00 |
+|                       0.00 |
+|                    1250.00 |
+|                       0.00 |
+|                       0.00 |
+|                       0.00 |
+|                       0.00 |
+|                       0.00 |
+|                       0.00 |
+|                       0.00 |
+|                       0.00 |
+|                       0.00 |
++----------------------------+
+14 rows in set (0.00 sec)
+```
+
+```sql
+SELECT MIN(LEAST(sal, IFNULL(comm,0))) FROM emp;
+```
+
+**What it does:** A group function around a single-row function: first `LEAST` is calculated for each row, then `MIN` picks the smallest of those 14 values.
+
+**Expected output:**
+
+```
++---------------------------------+
+| MIN(LEAST(sal, IFNULL(comm,0))) |
++---------------------------------+
+|                            0.00 |
++---------------------------------+
+1 row in set (0.00 sec)
+```
+
+```sql
+SELECT MIN(comm), LEAST(sal, IFNULL(comm,0)) FROM emp;
+```
+
+**What it does:** A group function (1 value) is mixed with a single-row function (14 values). MySQL cannot decide how to show them together, so this is an **error**.
+
+**Expected output:**
+
+```
+ERROR 1140 (42000): In aggregated query without GROUP BY, expression #2 of SELECT list contains nonaggregated column 'dacdb.emp.sal'; this is incompatible with sql_mode=only_full_group_by
 ```
 
 ---
 
-## 1.2 Group Functions with NULL Values
+## 2. Limitations of Group Functions (as per the ANSI standard)
 
-Most aggregate functions ignore NULL values.
+| # | Limitation | Why |
+|---|---|---|
+| 1 | Cannot select a **column** along with a group function | The group function gives 1 value, the column gives many values |
+| 2 | Cannot select a **single-row function** along with a group function | Same reason |
+| 3 | Cannot **use a group function in the `WHERE` clause** | `WHERE` works on one row at a time, but a group function needs all the rows |
+| 4 | Cannot **nest** one group function in another group function | The inner one already gives a single value (without `GROUP BY`) |
 
-COUNT(*) counts all rows, including rows containing NULL values.
+**Diagram: why a column and a group function cannot be shown together**
 
-Consider the following commission values:
-
-```text
-+--------+---------+
-| ename  | comm    |
-+--------+---------+
-| ALLEN  |  300.00 |
-| WARD   |  500.00 |
-| MARTIN | 1400.00 |
-| TURNER |    0.00 |
-| SMITH  |    NULL |
-| JONES  |    NULL |
-| ...    |    NULL |
-+--------+---------+
 ```
+   SELECT ename, SUM(sal) FROM emp;
 
-### Diagram
-
-```text
-         Commission Column
-         =================
-
-              300  ──────┐
-                         │
-              500  ──────┤
-                         │
-             1400  ──────┼────► SUM(comm) = 2200
-                         │
-                0  ──────┘
-
-             NULL  ──────X
-             NULL  ──────X
-             NULL  ──────X
-
-             NULL values are ignored.
-             Zero is a valid numeric value.
+   ename (14 values)      SUM(sal) (1 value)
+   ─────────────          ───────────────
+   SMITH                  29025.00
+   ALLEN                     ?       ← which row should get it? the shapes do not match
+   ...                       ?
 ```
 
 ```sql
-SELECT COUNT(*),
-       COUNT(comm),
-       SUM(comm),
-       AVG(comm)
-FROM emp;
+SELECT ename, SUM(sal) FROM emp;
 ```
 
-Expected output:
+**What it does:** Limitation 1: a column (`ename`) with a group function.
 
-```text
-+----------+-------------+-----------+------------+
-| COUNT(*) | COUNT(comm) | SUM(comm) | AVG(comm)  |
-+----------+-------------+-----------+------------+
-|       14 |           4 |   2200.00 | 550.000000 |
-+----------+-------------+-----------+------------+
+**Expected output:**
+
 ```
-
-## COUNT(*) vs COUNT(column) vs COUNT(DISTINCT column)
-
-| Function | Description |
-|---|---|
-| COUNT(*) | Counts all rows |
-| COUNT(column) | Counts non-NULL values |
-| COUNT(DISTINCT column) | Counts unique non-NULL values |
-
-```sql
-SELECT COUNT(*) AS total_rows,
-       COUNT(comm) AS commission_count,
-       COUNT(DISTINCT deptno) AS departments
-FROM emp;
-```
-
-Expected output:
-
-```text
-+------------+------------------+-------------+
-| total_rows | commission_count | departments |
-+------------+------------------+-------------+
-|         14 |                4 |           3 |
-+------------+------------------+-------------+
-```
-
-## 1.3 Group Functions with IFNULL()
-
-```sql
-SELECT COUNT(comm),
-       COUNT(IFNULL(comm, 0))
-FROM emp;
-```
-
-Expected output:
-
-```text
-+-------------+------------------------+
-| COUNT(comm) | COUNT(IFNULL(comm, 0)) |
-+-------------+------------------------+
-|           4 |                     14 |
-+-------------+------------------------+
-```
-
-What it does:
-
-- COUNT(comm) ignores NULL values.
-- IFNULL(comm, 0) replaces NULL with zero.
-- COUNT(IFNULL(comm, 0)) counts all 14 rows.
-
-```sql
-SELECT ROUND(AVG(comm), 2) AS avg1,
-       ROUND(AVG(IFNULL(comm, 0)), 2) AS avg2
-FROM emp;
-```
-
-Expected output:
-
-```text
-+--------+--------+
-| avg1   | avg2   |
-+--------+--------+
-| 550.00 | 157.14 |
-+--------+--------+
-```
-
-Calculation:
-
-```text
-AVG(comm)
-
-    2200 / 4 = 550.00
-
-
-AVG(IFNULL(comm, 0))
-
-    2200 / 14 = 157.14
-```
-
-## 1.4 Aggregate Functions on Empty Result
-
-(Added Important Point)
-
-```sql
-SELECT COUNT(*), SUM(sal), AVG(sal),
-       MAX(sal), MIN(sal)
-FROM emp
-WHERE deptno = 999;
-```
-
-Expected output:
-
-```text
-+----------+----------+----------+----------+----------+
-| COUNT(*) | SUM(sal) | AVG(sal) | MAX(sal) | MIN(sal) |
-+----------+----------+----------+----------+----------+
-|        0 |     NULL |     NULL |     NULL |     NULL |
-+----------+----------+----------+----------+----------+
-```
-
-COUNT() returns zero, while SUM(), AVG(), MIN() and MAX() return NULL when no rows match.
-
----
-
-# 2. Limitations of Group Functions
-
-## 2.1 Cannot Select an Ungrouped Column with a Group Function
-
-```sql
-SELECT ename, SUM(sal)
-FROM emp;
-```
-
-Result:
-
-```text
-ERROR 1140:
-In aggregated query without GROUP BY,
-the SELECT list contains a nonaggregated column.
-```
-
-Reason:
-
-```text
-ename       SUM(sal)
-=====       ========
-
-SMITH ─┐
-ALLEN  │
-WARD   ├──────► 29025
-JONES  │
-...   ─┘
-
-14 names       1 result
-
-Which employee name should MySQL display?
-```
-
-Correct query:
-
-```sql
-SELECT SUM(sal)
-FROM emp;
-```
-
-Or use GROUP BY:
-
-```sql
-SELECT deptno, SUM(sal)
-FROM emp
-GROUP BY deptno;
-```
-
-Note:
-
-MySQL also permits certain nonaggregated columns when they are functionally dependent on the grouped columns.
-
-## 2.2 Single-Row Functions with Group Functions
-
-Invalid query:
-
-```sql
-SELECT LOWER(ename), SUM(sal)
-FROM emp;
-```
-
-Reason:
-
-LOWER(ename) produces a value for every employee, whereas SUM(sal) produces one aggregate result.
-
-However, single-row functions can be used inside or outside aggregate functions when the expression is valid.
-
-Valid examples:
-
-```sql
-SELECT ROUND(AVG(sal), 2)
-FROM emp;
+ERROR 1140 (42000): In aggregated query without GROUP BY, expression #1 of SELECT list contains nonaggregated column 'dacdb.emp.ename'; this is incompatible with sql_mode=only_full_group_by
 ```
 
 ```sql
-SELECT MIN(LEAST(sal, IFNULL(comm, 0)))
-FROM emp;
+SELECT LOWER(ename), SUM(sal) FROM emp;
 ```
 
-Expected output for the second query:
+**What it does:** Limitation 2: a single-row function (`LOWER`) with a group function.
 
-```text
-0.00
+**Expected output:**
+
 ```
-
-Internal working:
-
-```text
-     Employee Rows
-           │
-           ▼
-     IFNULL(comm, 0)
-           │
-           ▼
-     LEAST(sal, comm)
-           │
-           ▼
-     MIN(all results)
-           │
-           ▼
-           0
+ERROR 1140 (42000): In aggregated query without GROUP BY, expression #1 of SELECT list contains nonaggregated column 'dacdb.emp.ename'; this is incompatible with sql_mode=only_full_group_by
 ```
-
-## 2.3 Cannot Use Group Functions in WHERE Clause
-
-Invalid:
 
 ```sql
-SELECT *
-FROM emp
-WHERE sal = MAX(sal);
+SELECT * FROM emp WHERE sal = MAX(sal);
 ```
 
-Result:
+**What it does:** Limitation 3: a group function in `WHERE`.
 
-```text
-ERROR 1111: Invalid use of group function
+**Expected output:**
+
 ```
-
-Correct using a subquery:
+ERROR 1111 (HY000): Invalid use of group function
+```
 
 ```sql
-SELECT ename, sal
-FROM emp
-WHERE sal = (SELECT MAX(sal) FROM emp);
+SELECT COUNT(SUM(sal)) FROM emp;
 ```
 
-Expected output:
+**What it does:** Limitation 4: one group function inside another.
 
-```text
-+-------+---------+
-| ename | sal     |
-+-------+---------+
-| KING  | 5000.00 |
-+-------+---------+
+**Expected output:**
+
+```
+ERROR 1111 (HY000): Invalid use of group function
 ```
 
-## 2.4 Cannot Directly Nest Aggregate Functions
+### 2.1 Solutions to the limitations
 
-Invalid:
+- **Limitation 1 and 2:** use `GROUP BY` (topic 3), so that each group gives one row.
+- **Limitation 3:** use `HAVING` (topic 5) when the condition is on a group, or a **sub-query** when you need the rows (sub-queries are studied later):
 
 ```sql
-SELECT MAX(SUM(sal))
-FROM emp
-GROUP BY deptno;
+SELECT empno, ename, sal FROM emp WHERE sal = (SELECT MAX(sal) FROM emp);
 ```
 
-Correct using a derived table:
+**What it does:** The inner query `(SELECT MAX(sal) FROM emp)` runs first and gives 5000.00. The outer query then finds the employee with that salary.
 
-```sql
-SELECT MAX(total_salary)
-FROM (
-    SELECT SUM(sal) AS total_salary
-    FROM emp
-    GROUP BY deptno
-) AS dept_salary;
+**Expected output:**
+
+```
++-------+-------+---------+
+| empno | ename | sal     |
++-------+-------+---------+
+|  7839 | KING  | 5000.00 |
++-------+-------+---------+
+1 row in set (0.00 sec)
 ```
 
-Expected output:
+- **Limitation 4:** use `GROUP BY` in an inner query, or a sub-query in the `FROM` clause (later topic).
 
-```text
-10875.00
-```
+### 2.2 MySQL configuration (`sql_mode`)
 
----
+MySQL can run in a mode that **forces the ANSI rules above**. The rule for `GROUP BY` is controlled by `ONLY_FULL_GROUP_BY` in the **`sql_mode`** variable. If this mode is removed, MySQL allows such queries but shows **arbitrary values** for the column, which is wrong data. **Keep the mode ON.**
 
-# 3. MySQL Configuration – ONLY_FULL_GROUP_BY
+Steps to make sure `GROUP BY` and the group functions work as per the RDBMS / SQL standards (Windows):
 
-ONLY_FULL_GROUP_BY is an SQL mode that prevents ambiguous aggregate queries.
-
-It is enabled by default in modern MySQL versions.
-
-## Check Current SQL Mode
-
-```sql
-SELECT @@sql_mode;
-```
-
-## Check Current User and Database
+1. Go to `C:\ProgramData\MySQL\MySQL Server 8.0`.
+2. Open the file `my.ini` using Notepad or VS Code.
+3. Line 108 (the line number may differ): `sql-mode="ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ENGINE_SUBSTITUTION"`
+4. Restart the computer **or** restart the MySQL server: press `Windows + R` → type `services.msc` → `MySQL80` → right click → **Stop**, then right click → **Start**.
 
 ```sql
 SELECT USER(), DATABASE();
+SELECT @@sql_mode;
 ```
 
-## Enable ONLY_FULL_GROUP_BY for Current Session
+**What it does:** Shows the current user and database, and the current `sql_mode` (`@@` reads a server variable).
 
-```sql
-SET SESSION sql_mode =
-CONCAT_WS(',', @@SESSION.sql_mode, 'ONLY_FULL_GROUP_BY');
+**Expected output:**
+
 ```
++----------------+------------+
+| USER()         | DATABASE() |
++----------------+------------+
+| edac@localhost | dacdb      |
++----------------+------------+
+1 row in set (0.00 sec)
 
-## MySQL Configuration File (Windows)
-
-Default location may be:
-
-```text
-C:\ProgramData\MySQL\MySQL Server 8.0\my.ini
++-----------------------------------------------------------------------+
+| @@sql_mode                                                            |
++-----------------------------------------------------------------------+
+| ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ENGINE_SUBSTITUTION        |
++-----------------------------------------------------------------------+
+1 row in set (0.00 sec)
 ```
-
-The sql-mode setting is available under the mysqld section.
-
-```ini
-[mysqld]
-sql-mode="ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ENGINE_SUBSTITUTION"
-```
-
-Restart the MySQL service after changing the configuration.
-
-Important:
-
-- Preserve other required SQL modes when editing my.ini.
-- Do not disable ONLY_FULL_GROUP_BY merely to execute an invalid query.
-- It helps prevent ambiguous and unreliable results.
 
 ---
 
-# 4. GROUP BY Clause
+## 3. `GROUP BY` Clause
 
-GROUP BY is used to combine rows having the same values into groups.
+**Simple meaning:** `GROUP BY` **divides the rows into groups** that have the same value in the given column(s), and then a group function is applied **on each group**. The result is **one row per group**.
 
-Aggregate functions can then perform calculations on each group separately.
+- `GROUP BY` is used for **analysis of data**, that is, generating **reports and charts**.
+- `GROUP BY` on **one column** gives output that can be used to plot a **2-D chart**. `GROUP BY` on **two columns** gives output for a **3-D chart**, and so on.
+- `GROUP BY` queries are also called **multi-dimensional / spatial queries**.
 
-It is mainly used for:
+**Syntax:** `SELECT colname, GROUPFN(col2name) FROM tablename GROUP BY colname;`
 
-- Data analysis
-- Report generation
-- Statistical calculations
-- Department-wise reports
-- Job-wise reports
-- Generating charts and dashboards
+**Syntactical characteristics:**
 
-## Syntax
+- A column used in `GROUP BY` **may or may not** be used in the `SELECT` clause. (`SELECT` decides *what to show*.)
+- A column that is in `SELECT` (and is not inside a group function) **must be in `GROUP BY`**.
+
+**Diagram: how the rows of `emp` are divided into groups (`GROUP BY deptno`)**
+
+```
+ 14 rows of emp                       groups made by GROUP BY deptno            COUNT(empno)
+ ──────────────                       ──────────────────────────────            ────────────
+ SMITH  20  ─┐                        ┌─ deptno 20: SMITH JONES SCOTT ADAMS FORD    →  5
+ ALLEN  30  ─┤                        │
+ WARD   30  ─┤  rows with the same    ├─ deptno 30: ALLEN WARD MARTIN BLAKE TURNER JAMES  →  6
+ JONES  20  ─┤  deptno go to the      │
+ MARTIN 30  ─┤  same group      ───►  └─ deptno 10: CLARK KING MILLER               →  3
+ ...        ─┘
+```
+
+**Diagram: what the server does for a `GROUP BY` query**
+
+```mermaid
+flowchart LR
+    U["Client (user)"] -- "① SQL with GROUP BY" --> S
+    subgraph S["Database server"]
+        direction TB
+        R2["② Load data from server disk into server RAM"] --> R3["③ Sort data on the GROUP BY columns"]
+        R3 --> R4["④ Group similar records by the group columns"]
+        R4 --> R5["⑤ Perform the aggregate operations on each group"]
+    end
+    DK[("Server disk<br/>table rows")] -- "② rows read" --> S
+    S -- "⑥ Result sent to client" --> U
+```
+
+> **Remember:** `GROUP BY` on **many columns** and/or **too many rows slows down the execution**, because the server has to sort and group all of them.
 
 ```sql
-SELECT column_name, aggregate_function(column_name)
-FROM table_name
-GROUP BY column_name;
+SELECT deptno, COUNT(empno) FROM emp;
 ```
 
-## Example: Department-Wise Employee Count
+**What it does:** The column `deptno` is selected, but there is no `GROUP BY`. This breaks the rule, so MySQL gives an error.
+
+**Expected output:**
+
+```
+ERROR 1140 (42000): In aggregated query without GROUP BY, expression #1 of SELECT list contains nonaggregated column 'dacdb.emp.deptno'; this is incompatible with sql_mode=only_full_group_by
+```
 
 ```sql
-SELECT deptno, COUNT(empno) AS total_emp
-FROM emp
-GROUP BY deptno
-ORDER BY deptno;
+SELECT deptno, COUNT(empno) FROM emp GROUP BY deptno;
+-- 14 emps = 3 emps (dept=10), 5 emps (dept=20), 6 emps (dept=30).
 ```
 
-## Diagram: GROUP BY Working
+**What it does:** Counts the employees of each department. 14 employees = 3 (dept 10) + 5 (dept 20) + 6 (dept 30).
 
-```text
-                   EMP TABLE
-                   =========
+**Expected output:**
 
-             +--------+--------+
-             | ename  | deptno |
-             +--------+--------+
-             | SMITH  |   20   |
-             | ALLEN  |   30   |
-             | WARD   |   30   |
-             | JONES  |   20   |
-             | MARTIN |   30   |
-             | BLAKE  |   30   |
-             | CLARK  |   10   |
-             | SCOTT  |   20   |
-             | KING   |   10   |
-             | TURNER |   30   |
-             | ADAMS  |   20   |
-             | JAMES  |   30   |
-             | FORD   |   20   |
-             | MILLER |   10   |
-             +--------+--------+
-                       │
-                       ▼
-                GROUP BY deptno
-                       │
-         ┌─────────────┼─────────────┐
-         ▼             ▼             ▼
-
-    +----------+  +----------+  +----------+
-    | DEPT 10  |  | DEPT 20  |  | DEPT 30  |
-    +----------+  +----------+  +----------+
-    | CLARK    |  | SMITH    |  | ALLEN    |
-    | KING     |  | JONES    |  | WARD     |
-    | MILLER   |  | SCOTT    |  | MARTIN   |
-    |          |  | ADAMS    |  | BLAKE    |
-    |          |  | FORD     |  | TURNER   |
-    |          |  |          |  | JAMES    |
-    +----------+  +----------+  +----------+
-         │             │             │
-         ▼             ▼             ▼
-      COUNT()       COUNT()       COUNT()
-         │             │             │
-         ▼             ▼             ▼
-         3             5             6
-         │             │             │
-         └─────────────┼─────────────┘
-                       ▼
-                 FINAL RESULT
-
-              +--------+-----------+
-              | deptno | total_emp |
-              +--------+-----------+
-              |   10   |     3     |
-              |   20   |     5     |
-              |   30   |     6     |
-              +--------+-----------+
-
-                14 rows → 3 rows
 ```
-
-## Example: Job-Wise Average Salary
-
-```sql
-SELECT job, ROUND(AVG(sal), 2) AS avg_salary
-FROM emp
-GROUP BY job
-ORDER BY job;
-```
-
-Expected output:
-
-```text
-+-----------+------------+
-| job       | avg_salary |
-+-----------+------------+
-| ANALYST   |    3000.00 |
-| CLERK     |    1037.50 |
-| MANAGER   |    2758.33 |
-| PRESIDENT |    5000.00 |
-| SALESMAN  |    1400.00 |
-+-----------+------------+
-```
-
-## Example: Department-Wise Salary
-
-```sql
-SELECT deptno, SUM(sal) AS total_salary
-FROM emp
-GROUP BY deptno
-ORDER BY deptno;
-```
-
-Expected output:
-
-```text
 +--------+--------------+
-| deptno | total_salary |
+| deptno | COUNT(empno) |
 +--------+--------------+
-|     10 |      8750.00 |
-|     20 |     10875.00 |
-|     30 |      9400.00 |
+|     20 |            5 |
+|     30 |            6 |
+|     10 |            3 |
 +--------+--------------+
+3 rows in set (0.00 sec)
 ```
 
-## Important Rules
+**Diagram: the result as a 2-D chart** (x axis = `deptno`, y axis = number of employees)
 
-1. A column used in GROUP BY may or may not appear in SELECT.
-
-Valid:
-
-```sql
-SELECT COUNT(empno)
-FROM emp
-GROUP BY deptno;
 ```
-
-2. A nonaggregated column in SELECT should normally be present in GROUP BY, unless MySQL can establish functional dependence or another permitted exception.
-
-3. Multiple aggregate functions can be used in one query.
-
-4. GROUP BY does not guarantee sorted output.
-
-5. NULL grouping values are placed in the same group.
-
-6. Use ORDER BY when a specific output order is required.
-
----
-
-# 5. Internal Working of GROUP BY
-
-When a GROUP BY query is executed, MySQL processes the rows and calculates the aggregate result for each group.
-
-## Diagram: Client-Server Architecture
-
-```text
-+----------------------+
-|        CLIENT        |
-| MySQL CLI / Java App |
-+----------------------+
-           │
-           │ SQL Query
-           ▼
-+--------------------------------+
-|         MySQL SERVER           |
-|                                |
-|  +--------------------------+  |
-|  | Parser and Optimizer     |  |
-|  +--------------------------+  |
-|               │                |
-|               ▼                |
-|  +--------------------------+  |
-|  | Query Execution Engine   |  |
-|  +--------------------------+  |
-|               │                |
-|               ▼                |
-|  +--------------------------+  |
-|  | Storage Engine (InnoDB)  |  |
-|  +--------------------------+  |
-|               │                |
-|               ▼                |
-|  +--------------------------+  |
-|  | Buffer Pool / RAM        |  |
-|  +--------------------------+  |
-+---------------┬----------------+
-                │
-                ▼
-       +-----------------+
-       | Database Files  |
-       |      Disk       |
-       +-----------------+
-```
-
-## GROUP BY Processing
-
-```text
-      Receive SQL Query
-              │
-              ▼
-      Parse and Optimize
-              │
-              ▼
-      Read Required Rows
-      (Buffer Pool / Disk)
-              │
-              ▼
-      Apply WHERE Filter
-              │
-              ▼
-      Group Matching Rows
-              │
-              ▼
-      Perform Aggregation
-      SUM / AVG / COUNT
-              │
-              ▼
-      Apply HAVING Filter
-              │
-              ▼
-      ORDER BY and LIMIT
-              │
-              ▼
-      Return Result to Client
-```
-
-MySQL may use indexes, sorting or internal temporary tables for grouping, depending on the execution plan.
-
-It does not necessarily sort every GROUP BY query or load the complete table into RAM.
-
-## Check Execution Plan
-
-(Added Important Point)
-
-```sql
-EXPLAIN
-SELECT deptno, SUM(sal)
-FROM emp
-GROUP BY deptno;
-```
-
-EXPLAIN helps understand how MySQL accesses and processes table data.
-
-## GROUP BY for Data Visualization
-
-```text
-Employee Count by Department
-
-Dept 10 | ███       3
-
-Dept 20 | █████     5
-
-Dept 30 | ██████    6
-
-          1 2 3 4 5 6
-          Employee Count
-```
-
-Grouping by one column is useful for single-dimension reports.
-
-Grouping by multiple columns is useful for multidimensional reports.
-
----
-
-# 6. GROUP BY with Multiple Columns
-
-GROUP BY can group records based on a combination of multiple columns.
-
-## Syntax
-
-```sql
-SELECT column1, column2, aggregate_function(column)
-FROM table_name
-GROUP BY column1, column2;
-```
-
-## Example
-
-Display the number of employees for each job in each department.
-
-```sql
-SELECT deptno, job, COUNT(empno) AS total_emp
-FROM emp
-GROUP BY deptno, job
-ORDER BY deptno, job;
-```
-
-## Diagram
-
-```text
-                   EMP TABLE
-                       │
-                       ▼
-              GROUP BY deptno, job
-                       │
-       ┌───────────────┼───────────────┐
-       ▼               ▼               ▼
-
-    DEPT 10         DEPT 20         DEPT 30
-       │               │               │
-       ├─ CLERK (1)    ├─ ANALYST (2)  ├─ CLERK (1)
-       │               │               │
-       ├─ MANAGER (1)  ├─ CLERK (2)    ├─ MANAGER (1)
-       │               │               │
-       └─ PRESIDENT(1) └─ MANAGER (1)  └─ SALESMAN (4)
-
-
-    3 combinations  3 combinations  3 combinations
-
-                  Total = 9 groups
-```
-
-Expected output:
-
-```text
-+--------+-----------+-----------+
-| deptno | job       | total_emp |
-+--------+-----------+-----------+
-|     10 | CLERK     |         1 |
-|     10 | MANAGER   |         1 |
-|     10 | PRESIDENT |         1 |
-|     20 | ANALYST   |         2 |
-|     20 | CLERK     |         2 |
-|     20 | MANAGER   |         1 |
-|     30 | CLERK     |         1 |
-|     30 | MANAGER   |         1 |
-|     30 | SALESMAN  |         4 |
-+--------+-----------+-----------+
-```
-
-## DISTINCT vs GROUP BY
-
-| DISTINCT | GROUP BY |
-|---|---|
-| Removes duplicate result rows | Combines rows into groups |
-| Mainly used to get unique values | Mainly used for aggregation |
-| Does not require aggregate functions | Can be used with aggregate functions |
-| Does not guarantee sorting | Does not guarantee sorting |
-
-Both queries return unique department and job combinations:
-
-```sql
-SELECT DISTINCT deptno, job
-FROM emp;
+            ●
+       ●    │
+       │    │
+  ●    │    │
+  │    │    │
+  │    │    │
+───────────────
+  10   20   30 
 ```
 
 ```sql
-SELECT deptno, job
-FROM emp
+SELECT job, AVG(sal) FROM emp GROUP BY job;
+```
+
+**What it does:** Average salary of each job. There are 5 different jobs, so there are 5 result rows. (`AVG` of a `DECIMAL(8,2)` column is shown with 6 decimals.)
+
+**Expected output:**
+
+```
++-----------+-------------+
+| job       | AVG(sal)    |
++-----------+-------------+
+| CLERK     | 1037.500000 |
+| SALESMAN  | 1400.000000 |
+| MANAGER   | 2758.333333 |
+| ANALYST   | 3000.000000 |
+| PRESIDENT | 5000.000000 |
++-----------+-------------+
+5 rows in set (0.00 sec)
+```
+
+**Diagram: the same result as a 2-D chart** (average salary per job; each ● is the value, height is proportional)
+
+```
+                 ●
+                 │
+                 │
+                 │
+  ●         ●    │
+  │         │    │
+  │         │    │
+  │         │    │    ●
+  │    ●    │    │    │
+  │    │    │    │    │
+─────────────────────────
+  A    C    M    P    S  
+ A = ANALYST   C = CLERK   M = MANAGER   P = PRESIDENT   S = SALESMAN
+```
+
+```sql
+SELECT COUNT(empno) FROM emp GROUP BY deptno;
+-- grouped column may not be in SELECT statement, however usually result is meaningless/difficult to understand.
+```
+
+**What it does:** The grouped column does not need to be in `SELECT`, but the result (3, 5, 6 ...) does not say which count belongs to which department, so it is hard to understand.
+
+**Expected output:**
+
+```
++--------------+
+| COUNT(empno) |
++--------------+
+|            5 |
+|            6 |
+|            3 |
++--------------+
+3 rows in set (0.00 sec)
+```
+
+### 3.1 `GROUP BY` on Multiple Columns
+
+**Simple meaning:** the rows are grouped by the **combination** of the columns. A group is made for every different pair (`deptno`, `job`). This gives a **3-D result**: two dimensions (`deptno`, `job`) and the value (the count).
+
+First look at the different combinations that exist:
+
+```sql
+SELECT DISTINCT deptno, job FROM emp;
+```
+
+**What it does:** Lists each existing (`deptno`, `job`) pair once. There are 9 combinations, so `GROUP BY deptno, job` will give 9 groups.
+
+**Expected output:**
+
+```
++--------+-----------+
+| deptno | job       |
++--------+-----------+
+|     10 | CLERK     |
+|     10 | MANAGER   |
+|     10 | PRESIDENT |
+|     20 | ANALYST   |
+|     20 | CLERK     |
+|     20 | MANAGER   |
+|     30 | CLERK     |
+|     30 | MANAGER   |
+|     30 | SALESMAN  |
++--------+-----------+
+9 rows in set (0.00 sec)
+```
+
+```sql
+SELECT deptno, job, COUNT(empno) FROM emp
 GROUP BY deptno, job;
 ```
 
----
+**What it does:** Counts the employees for each department **and** job together. (The rows are shown sorted for easy reading; without `ORDER BY` the order may differ.)
 
-# 7. GROUP BY with WHERE Clause
+**Expected output:**
 
-WHERE filters individual rows before grouping.
-
-GROUP BY groups the remaining rows and performs aggregate operations.
-
-## Syntax
-
-```sql
-SELECT column, aggregate_function(column)
-FROM table_name
-WHERE condition
-GROUP BY column;
+```
++--------+-----------+--------------+
+| deptno | job       | COUNT(empno) |
++--------+-----------+--------------+
+|     10 | CLERK     |            1 |
+|     10 | MANAGER   |            1 |
+|     10 | PRESIDENT |            1 |
+|     20 | ANALYST   |            2 |
+|     20 | CLERK     |            2 |
+|     20 | MANAGER   |            1 |
+|     30 | CLERK     |            1 |
+|     30 | MANAGER   |            1 |
+|     30 | SALESMAN  |            4 |
++--------+-----------+--------------+
+9 rows in set (0.00 sec)
 ```
 
-## Example 1
+**Diagram: the result as a 3-D chart** (x axis 1 = `deptno`, x axis 2 = `job`, height = count)
 
-Display total salary for each job, excluding department 10.
+```
+                                          ●
+                                          │
+                 ●    ●                   │
+  ●    ●    ●    │    │    ●    ●    ●    │
+─────────────────────────────────────────────
+  C    M    P    A    C    M    C    M    S  
+   ├── 10 ────┤├──── 20 ────┤├──── 30 ────┤        ← deptno
+ C = CLERK   M = MANAGER   P = PRESIDENT   A = ANALYST   S = SALESMAN        ← job
+```
+
+---
+
+## 4. `GROUP BY` with `WHERE` Clause
+
+**Simple meaning:** `WHERE` **filters the rows first**. `GROUP BY` then groups only the rows that are left, and the group function is calculated on them.
+
+**Diagram: order of work**
+
+```mermaid
+flowchart LR
+    A["All rows of the table"] --> B["WHERE<br/>filter the rows"] --> C["GROUP BY<br/>make the groups"] --> D["Group function<br/>(SUM, AVG ...)"] --> E["Result: one row per group"]
+```
 
 ```sql
-SELECT job, SUM(sal) AS total_salary
-FROM emp
+SELECT job, SUM(sal) FROM emp
+GROUP BY job;
+-- all 14 emps are sorted, grouped and sum(sal) is done.
+```
+
+**What it does:** No `WHERE`, so all 14 employees are used.
+
+**Expected output:**
+
+```
++-----------+----------+
+| job       | SUM(sal) |
++-----------+----------+
+| CLERK     |  4150.00 |
+| SALESMAN  |  5600.00 |
+| MANAGER   |  8275.00 |
+| ANALYST   |  6000.00 |
+| PRESIDENT |  5000.00 |
++-----------+----------+
+5 rows in set (0.00 sec)
+```
+
+```sql
+SELECT job, SUM(sal) FROM emp
 WHERE deptno != 10
-GROUP BY job
-ORDER BY job;
+GROUP BY job;
+-- 11 emps (dept 20 & 30) are sorted, grouped and sum(sal) is done.
 ```
 
-Expected output:
+**What it does:** The 3 employees of department 10 are removed first, so only 11 employees are grouped. The PRESIDENT group disappears completely, because KING works in department 10.
 
-```text
-+----------+--------------+
-| job      | total_salary |
-+----------+--------------+
-| ANALYST  |      6000.00 |
-| CLERK    |      2850.00 |
-| MANAGER  |      5825.00 |
-| SALESMAN |      5600.00 |
-+----------+--------------+
+**Expected output:**
+
 ```
-
-## Diagram
-
-```text
-          EMP TABLE
-           14 rows
-              │
-              ▼
-      WHERE deptno != 10
-              │
-       ┌──────┴──────┐
-       ▼             ▼
-    Rejected       Selected
-     3 rows         11 rows
-                       │
-                       ▼
-                  GROUP BY job
-                       │
-                       ▼
-                    SUM(sal)
-                       │
-                       ▼
-                    4 groups
++----------+----------+
+| job      | SUM(sal) |
++----------+----------+
+| CLERK    |  2850.00 |
+| SALESMAN |  5600.00 |
+| MANAGER  |  5825.00 |
+| ANALYST  |  6000.00 |
++----------+----------+
+4 rows in set (0.00 sec)
 ```
-
-## Example 2
-
-Calculate the total salary of employees earning at least 1500, job-wise.
 
 ```sql
-SELECT job, SUM(sal) AS total_salary
-FROM emp
+SELECT job, SUM(sal) FROM emp
 WHERE sal >= 1500
-GROUP BY job
-ORDER BY job;
+GROUP BY job;
+-- 8 emps (whose sal >= 1500) are sorted, grouped and sum(sal) is done.
 ```
 
-Expected output:
+**What it does:** Only the 8 employees whose salary is 1500 or more are grouped.
 
-```text
-+-----------+--------------+
-| job       | total_salary |
-+-----------+--------------+
-| ANALYST   |      6000.00 |
-| MANAGER   |      8275.00 |
-| PRESIDENT |      5000.00 |
-| SALESMAN  |      3100.00 |
-+-----------+--------------+
+**Expected output:**
+
 ```
-
-## Example 3
++-----------+----------+
+| job       | SUM(sal) |
++-----------+----------+
+| SALESMAN  |  3100.00 |
+| MANAGER   |  8275.00 |
+| ANALYST   |  6000.00 |
+| PRESIDENT |  5000.00 |
++-----------+----------+
+4 rows in set (0.00 sec)
+```
 
 ```sql
-SELECT job, SUM(sal) AS total_salary
-FROM emp
+SELECT job, SUM(sal) FROM emp
 WHERE job IN ('SALESMAN', 'ANALYST', 'MANAGER')
-GROUP BY job
-ORDER BY job;
+GROUP BY job;
 ```
 
-Expected output:
+**What it does:** `WHERE` keeps only three jobs, then they are grouped.
 
-```text
-+----------+--------------+
-| job      | total_salary |
-+----------+--------------+
-| ANALYST  |      6000.00 |
-| MANAGER  |      8275.00 |
-| SALESMAN |      5600.00 |
-+----------+--------------+
+**Expected output:**
+
+```
++----------+----------+
+| job      | SUM(sal) |
++----------+----------+
+| SALESMAN |  5600.00 |
+| MANAGER  |  8275.00 |
+| ANALYST  |  6000.00 |
++----------+----------+
+3 rows in set (0.00 sec)
 ```
 
 ---
 
-# 8. HAVING Clause
+## 5. `HAVING` Clause
 
-HAVING is used to filter groups based on aggregate results or valid grouped expressions.
+**Simple meaning:** `HAVING` **filters the groups** after they are made, based on the result of a group function. (`WHERE` cannot do this, because `WHERE` works before the groups exist and cannot use group functions.)
 
-WHERE filters rows before grouping.
+- `HAVING` is used to **filter the result based on an aggregate function calculation**.
+- `HAVING` **must be used with `GROUP BY`** and written **immediately after `GROUP BY`**.
+- `HAVING` is used to put a condition based on an **aggregate function and/or a grouped column only**.
+- Using `HAVING` on **grouped columns slows down the execution**. It is recommended to use the **`WHERE`** clause for them.
 
-HAVING filters groups after grouping.
+**Diagram: `WHERE` vs `HAVING`**
 
-## Syntax
-
-```sql
-SELECT column, aggregate_function(column)
-FROM table_name
-GROUP BY column
-HAVING condition;
+```mermaid
+flowchart LR
+    A["All rows"] --> W["WHERE<br/>filters ROWS<br/>(no group functions)"] --> G["GROUP BY<br/>makes groups"] --> F["Group function<br/>is calculated"] --> H["HAVING<br/>filters GROUPS<br/>(group functions allowed)"] --> R["Result"]
 ```
 
-## Example 1
+```sql
+SELECT job, AVG(sal) FROM emp
+GROUP BY job;
+```
 
-Display jobs whose average salary is greater than 1200.
+**What it does:** The average salary of every job (before filtering).
 
-Incorrect query:
+**Expected output:**
+
+```
++-----------+-------------+
+| job       | AVG(sal)    |
++-----------+-------------+
+| CLERK     | 1037.500000 |
+| SALESMAN  | 1400.000000 |
+| MANAGER   | 2758.333333 |
+| ANALYST   | 3000.000000 |
+| PRESIDENT | 5000.000000 |
++-----------+-------------+
+5 rows in set (0.00 sec)
+```
 
 ```sql
-SELECT job, AVG(sal)
-FROM emp
+-- find jobs whose avg sal is more than 1200.
+SELECT job, AVG(sal) FROM emp
 WHERE AVG(sal) > 1200
 GROUP BY job;
 ```
 
-Correct query:
+**What it does:** A group function in `WHERE` is not allowed.
+
+**Expected output:**
+
+```
+ERROR 1111 (HY000): Invalid use of group function
+```
 
 ```sql
-SELECT job, ROUND(AVG(sal), 2) AS avg_salary
-FROM emp
+SELECT job, AVG(sal) FROM emp
 GROUP BY job
-HAVING AVG(sal) > 1200
+HAVING AVG(sal) > 1200;
+```
+
+**What it does:** `HAVING` checks each group after the average is calculated. The CLERK group (average 1037.50) is removed.
+
+**Expected output:**
+
+```
++-----------+-------------+
+| job       | AVG(sal)    |
++-----------+-------------+
+| SALESMAN  | 1400.000000 |
+| MANAGER   | 2758.333333 |
+| ANALYST   | 3000.000000 |
+| PRESIDENT | 5000.000000 |
++-----------+-------------+
+4 rows in set (0.00 sec)
+```
+
+```sql
+SELECT job, AVG(sal) FROM emp
+GROUP BY job
+HAVING sal > 1200;
+```
+
+**What it does:** `HAVING` can use only aggregate functions or grouped columns (or selected columns). `sal` is neither, so it is an error.
+
+**Expected output:**
+
+```
+ERROR 1054 (42S22): Unknown column 'sal' in 'having clause'
+```
+
+```sql
+SELECT job, SUM(sal) FROM emp
+WHERE job IN ('SALESMAN', 'ANALYST', 'MANAGER')
+GROUP BY job;
+```
+
+**What it does:** Condition on a grouped column using `WHERE`: the unwanted rows are removed **before** grouping (faster).
+
+**Expected output:**
+
+```
++----------+----------+
+| job      | SUM(sal) |
++----------+----------+
+| SALESMAN |  5600.00 |
+| MANAGER  |  8275.00 |
+| ANALYST  |  6000.00 |
++----------+----------+
+3 rows in set (0.00 sec)
+```
+
+```sql
+SELECT job, SUM(sal) FROM emp
+GROUP BY job
+HAVING job IN ('SALESMAN', 'ANALYST', 'MANAGER');
+```
+
+**What it does:** Same result with `HAVING`, but all 14 rows are grouped first and the groups are removed afterwards. Slower for big tables, so prefer `WHERE` for conditions on grouped columns.
+
+**Expected output:**
+
+```
++----------+----------+
+| job      | SUM(sal) |
++----------+----------+
+| SALESMAN |  5600.00 |
+| MANAGER  |  8275.00 |
+| ANALYST  |  6000.00 |
++----------+----------+
+3 rows in set (0.00 sec)
+```
+
+| | `WHERE` | `HAVING` |
+|---|---|---|
+| Filters | **rows** | **groups** |
+| Works | **before** `GROUP BY` | **after** `GROUP BY` |
+| Group functions (`SUM`, `AVG` ...) | **Not allowed** | **Allowed** |
+| Can be used without `GROUP BY` | Yes | Normally no (needs `GROUP BY`) |
+| Speed | Faster (fewer rows to group) | Slower for grouped-column conditions |
+| Rule of thumb | Use for conditions on normal columns | Use only for conditions on group functions |
+
+---
+
+## 6. `GROUP BY` with `ORDER BY` and `LIMIT`
+
+**Simple meaning:** `ORDER BY` sorts the **groups** (after they are made). It can sort by the grouped column, by a **group function**, by the **column number** or by an **alias**. `LIMIT` then keeps only some of the groups.
+
+```sql
+-- print avg sal per job in sorted order of job.
+SELECT job, AVG(sal) FROM emp
+GROUP BY job
 ORDER BY job;
 ```
 
-Expected output:
+**What it does:** The groups are sorted by `job` (A to Z).
 
-```text
-+-----------+------------+
-| job       | avg_salary |
-+-----------+------------+
-| ANALYST   |    3000.00 |
-| MANAGER   |    2758.33 |
-| PRESIDENT |    5000.00 |
-| SALESMAN  |    1400.00 |
-+-----------+------------+
+**Expected output:**
+
 ```
-
-## Diagram
-
-```text
-                 EMP TABLE
-                     │
-                     ▼
-                GROUP BY job
-                     │
-                     ▼
-                  AVG(sal)
-                     │
-                     ▼
-          +-----------+---------+
-          | Job       | Average |
-          +-----------+---------+
-          | ANALYST   | 3000.00 |
-          | CLERK     | 1037.50 |
-          | MANAGER   | 2758.33 |
-          | PRESIDENT | 5000.00 |
-          | SALESMAN  | 1400.00 |
-          +-----------+---------+
-                     │
-                     ▼
-             HAVING AVG(sal) > 1200
-                     │
-          ┌──────────┴──────────┐
-          ▼                     ▼
-
-       REJECTED              SELECTED
-
-    CLERK 1037.50       ANALYST   3000.00
-                        MANAGER   2758.33
-                        PRESIDENT 5000.00
-                        SALESMAN  1400.00
++-----------+-------------+
+| job       | AVG(sal)    |
++-----------+-------------+
+| ANALYST   | 3000.000000 |
+| CLERK     | 1037.500000 |
+| MANAGER   | 2758.333333 |
+| PRESIDENT | 5000.000000 |
+| SALESMAN  | 1400.000000 |
++-----------+-------------+
+5 rows in set (0.00 sec)
 ```
-
-## Example 2
-
-Display departments having more than four employees.
 
 ```sql
-SELECT deptno, COUNT(*) AS total_emp
-FROM emp
-GROUP BY deptno
-HAVING COUNT(*) > 4
-ORDER BY deptno;
-```
-
-Expected output:
-
-```text
-+--------+-----------+
-| deptno | total_emp |
-+--------+-----------+
-|     20 |         5 |
-|     30 |         6 |
-+--------+-----------+
-```
-
-## 8.1 HAVING with Column Alias
-
-(Added Important Point)
-
-MySQL allows SELECT aliases in HAVING.
-
-```sql
-SELECT deptno, SUM(sal) AS total_salary
-FROM emp
-GROUP BY deptno
-HAVING total_salary > 9000
-ORDER BY deptno;
-```
-
-Expected output:
-
-```text
-+--------+--------------+
-| deptno | total_salary |
-+--------+--------------+
-|     20 |     10875.00 |
-|     30 |      9400.00 |
-+--------+--------------+
-```
-
-## 8.2 HAVING Without GROUP BY
-
-(Added Important Point)
-
-HAVING can also be used without an explicit GROUP BY.
-
-In an aggregate query, all matching rows are treated as one group.
-
-```sql
-SELECT COUNT(*) AS total_emp
-FROM emp
-HAVING COUNT(*) > 10;
-```
-
-Expected output:
-
-```text
-+-----------+
-| total_emp |
-+-----------+
-|        14 |
-+-----------+
-```
-
----
-
-# 9. WHERE vs HAVING
-
-| WHERE | HAVING |
-|---|---|
-| Filters individual rows | Filters groups or aggregate results |
-| Executed before grouping | Executed after grouping |
-| Cannot directly use aggregate functions | Can use aggregate functions |
-| Can be used with SELECT, UPDATE and DELETE | Used with SELECT |
-| Normally cannot use SELECT aliases | MySQL permits SELECT aliases |
-| Reduces rows before aggregation | Reduces groups after aggregation |
-
-## Example: WHERE and HAVING Together
-
-Display departments having more than two employees earning at least 1500.
-
-```sql
-SELECT deptno, COUNT(*) AS total_emp
-FROM emp
-WHERE sal >= 1500
-GROUP BY deptno
-HAVING COUNT(*) > 2
-ORDER BY deptno;
-```
-
-Expected output:
-
-```text
-+--------+-----------+
-| deptno | total_emp |
-+--------+-----------+
-|     20 |         3 |
-|     30 |         3 |
-+--------+-----------+
-```
-
-## Diagram
-
-```text
-           EMP TABLE
-            14 rows
-               │
-               ▼
-        WHERE sal >= 1500
-               │
-             8 rows
-               │
-               ▼
-         GROUP BY deptno
-               │
-      ┌────────┼────────┐
-      ▼        ▼        ▼
-
-    Dept 10  Dept 20  Dept 30
-     2 emp    3 emp    3 emp
-      │        │        │
-      └────────┼────────┘
-               ▼
-       HAVING COUNT(*) > 2
-               │
-      ┌────────┴────────┐
-      ▼                 ▼
-
-    Dept 20           Dept 30
-     3 emp             3 emp
-```
-
-Important:
-
-When a condition can be applied to individual rows, prefer WHERE instead of HAVING.
-
-This can reduce the number of rows processed during grouping.
-
----
-
-# 10. GROUP BY with ORDER BY and LIMIT
-
-GROUP BY creates groups.
-
-ORDER BY sorts the grouped result.
-
-LIMIT restricts the number of result rows.
-
-## Example 1: Job-Wise Average Salary in Descending Order
-
-```sql
-SELECT job, ROUND(AVG(sal), 2) AS avg_salary
-FROM emp
+SELECT job, ROUND(AVG(sal), 2) FROM emp
 GROUP BY job
-ORDER BY avg_salary DESC;
+ORDER BY job;
 ```
 
-Expected output:
+**What it does:** `ROUND(x, 2)` rounds the average to 2 decimals. A single-row function **around** a group function is allowed.
 
-```text
-+-----------+------------+
-| job       | avg_salary |
-+-----------+------------+
-| PRESIDENT |    5000.00 |
-| ANALYST   |    3000.00 |
-| MANAGER   |    2758.33 |
-| SALESMAN  |    1400.00 |
-| CLERK     |    1037.50 |
-+-----------+------------+
+**Expected output:**
+
 ```
-
-Other valid ways of sorting:
++-----------+--------------------+
+| job       | ROUND(AVG(sal), 2) |
++-----------+--------------------+
+| ANALYST   |            3000.00 |
+| CLERK     |            1037.50 |
+| MANAGER   |            2758.33 |
+| PRESIDENT |            5000.00 |
+| SALESMAN  |            1400.00 |
++-----------+--------------------+
+5 rows in set (0.00 sec)
+```
 
 ```sql
+-- print avg sal per job in descending order of avg sal.
+SELECT job, AVG(sal) FROM emp
+GROUP BY job
 ORDER BY AVG(sal) DESC;
 ```
 
+**What it does:** Sorted by the **group function** itself, highest average first.
+
+**Expected output:**
+
+```
++-----------+-------------+
+| job       | AVG(sal)    |
++-----------+-------------+
+| PRESIDENT | 5000.000000 |
+| ANALYST   | 3000.000000 |
+| MANAGER   | 2758.333333 |
+| SALESMAN  | 1400.000000 |
+| CLERK     | 1037.500000 |
++-----------+-------------+
+5 rows in set (0.00 sec)
+```
+
 ```sql
+SELECT job, AVG(sal) FROM emp
+GROUP BY job
 ORDER BY 2 DESC;
+-- sort by 2nd column in SELECT.
+```
+
+**What it does:** `2` means the 2nd column of the `SELECT` list (`AVG(sal)`). Same result.
+
+**Expected output:**
+
+```
++-----------+-------------+
+| job       | AVG(sal)    |
++-----------+-------------+
+| PRESIDENT | 5000.000000 |
+| ANALYST   | 3000.000000 |
+| MANAGER   | 2758.333333 |
+| SALESMAN  | 1400.000000 |
+| CLERK     | 1037.500000 |
++-----------+-------------+
+5 rows in set (0.00 sec)
 ```
 
 ```sql
-ORDER BY avg_salary DESC;
+SELECT job, AVG(sal) AS avgsal FROM emp
+GROUP BY job
+ORDER BY avgsal DESC;
 ```
 
-The last example assumes avg_salary is defined as an alias in SELECT.
+**What it does:** An **alias** (`avgsal`) can be used in `ORDER BY`. Same result.
 
-## Example 2: Department Spending Maximum on Salaries
+**Expected output:**
+
+```
++-----------+-------------+
+| job       | avgsal      |
++-----------+-------------+
+| PRESIDENT | 5000.000000 |
+| ANALYST   | 3000.000000 |
+| MANAGER   | 2758.333333 |
+| SALESMAN  | 1400.000000 |
+| CLERK     | 1037.500000 |
++-----------+-------------+
+5 rows in set (0.00 sec)
+```
 
 ```sql
-SELECT deptno, SUM(sal) AS total_salary
-FROM emp
+-- find the dept which spend max/highest on sal of emps
+SELECT deptno, SUM(sal) AS sumsal FROM emp
 GROUP BY deptno
-ORDER BY total_salary DESC, deptno
+ORDER BY sumsal DESC
 LIMIT 1;
 ```
 
-Expected output:
+**What it does:** Groups by department, sorts the total salaries from the highest and keeps only the first group. Department 20 spends the most.
 
-```text
-+--------+--------------+
-| deptno | total_salary |
-+--------+--------------+
-|     20 |     10875.00 |
-+--------+--------------+
+**Expected output:**
+
+```
++--------+----------+
+| deptno | sumsal   |
++--------+----------+
+|     20 | 10875.00 |
++--------+----------+
+1 row in set (0.00 sec)
 ```
 
-## Example 3: Department Spending Second-Lowest on Total Income
-
-Total income = Salary + Commission
-
 ```sql
-SELECT deptno,
-       SUM(sal + IFNULL(comm, 0)) AS total_income
-FROM emp
+-- find the dept which spend second lowest on income (sal+comm) of emps
+SELECT deptno, SUM( sal + IFNULL(comm,0.0) ) AS sum_income FROM emp
 GROUP BY deptno
-ORDER BY total_income ASC, deptno
-LIMIT 1, 1;
+ORDER BY sum_income ASC
+LIMIT 1,1;
 ```
 
-Expected output:
+**What it does:** Income is salary plus commission (`IFNULL` makes a missing commission 0, otherwise the sum would be `NULL`). The departments sorted from the lowest income are 10, 20 and 30. `LIMIT 1,1` **skips 1 group and shows 1 group**, which is the second lowest.
 
-```text
-+--------+--------------+
-| deptno | total_income |
-+--------+--------------+
-|     20 |     10875.00 |
-+--------+--------------+
+**Expected output:**
+
+```
++--------+------------+
+| deptno | sum_income |
++--------+------------+
+|     20 |   10875.00 |
++--------+------------+
+1 row in set (0.00 sec)
 ```
 
-Internal working:
+**All income per department (for checking the answer):**
 
-```text
-       GROUP BY deptno
-              │
-              ▼
-       Calculate Total Income
-              │
-              ▼
-       ORDER BY total_income ASC
+| deptno | sum of sal | sum of comm | sum_income |
+|---|---|---|---|
+| 10 | 8750.00 | 0.00 | 8750.00 |
+| 20 | 10875.00 | 0.00 | 10875.00 |
+| 30 | 9400.00 | 2200.00 | 11600.00 |
 
-       +--------+--------------+
-       | deptno | total_income |
-       +--------+--------------+
-       |   10   |      8750.00 |  ← Skip
-       |   20   |     10875.00 |  ← Select
-       |   30   |     11600.00 |
-       +--------+--------------+
-              │
-              ▼
-          LIMIT 1, 1
-```
-
-Note:
-
-LIMIT 1, 1 returns the second row, not necessarily the second distinct value when ties exist.
-
-## 10.1 GROUP BY WITH ROLLUP
-
-(Added Important Point)
-
-WITH ROLLUP generates additional summary rows.
+### 6.1 `SELECT` syntax with all clauses
 
 ```sql
-SELECT deptno, SUM(sal) AS total_salary
-FROM emp
+SELECT col1, expr1, expr2, ... FROM tablename
+WHERE condition
+GROUP BY col1, ...
+HAVING condition
+ORDER BY col1, ...
+LIMIT m, n;
+```
+
+The clauses must be written in this order. (`HELP SELECT;` shows the complete syntax.)
+
+**Diagram: the order in which the server executes the clauses (different from the order of writing)**
+
+```mermaid
+flowchart LR
+    F["1. FROM<br/>pick the table"] --> W["2. WHERE<br/>filter rows"] --> G["3. GROUP BY<br/>make groups"] --> H["4. HAVING<br/>filter groups"] --> S["5. SELECT<br/>calculate the columns and aliases"] --> O["6. ORDER BY<br/>sort"] --> L["7. LIMIT<br/>keep some rows"]
+```
+
+> This is why `HAVING` and `WHERE` cannot use an alias of `SELECT` in the standard, and `ORDER BY` can.
+
+### 6.2 More useful `GROUP BY` features (added)
+
+```sql
+SELECT deptno, GROUP_CONCAT(ename ORDER BY ename SEPARATOR ', ') AS names, COUNT(*) AS cnt FROM emp
+GROUP BY deptno
+ORDER BY deptno;
+```
+
+**What it does:** `GROUP_CONCAT()` joins the values of a group into one text. It shows the people in each department in one row.
+
+**Expected output:**
+
+```
++--------+-------------------------------------------+-----+
+| deptno | names                                     | cnt |
++--------+-------------------------------------------+-----+
+|     10 | CLARK, KING, MILLER                       |   3 |
+|     20 | ADAMS, FORD, JONES, SCOTT, SMITH          |   5 |
+|     30 | ALLEN, BLAKE, JAMES, MARTIN, TURNER, WARD |   6 |
++--------+-------------------------------------------+-----+
+3 rows in set (0.00 sec)
+```
+
+```sql
+SELECT deptno, SUM(sal) FROM emp
 GROUP BY deptno WITH ROLLUP;
 ```
 
-Expected output:
+**What it does:** `WITH ROLLUP` adds an extra **grand total** row (the `deptno` shown as `NULL`).
 
-```text
-+--------+--------------+
-| deptno | total_salary |
-+--------+--------------+
-|     10 |      8750.00 |
-|     20 |     10875.00 |
-|     30 |      9400.00 |
-|   NULL |     29025.00 |
-+--------+--------------+
+**Expected output:**
+
 ```
-
-The last row represents the grand total.
-
-GROUPING(deptno) can distinguish a generated rollup NULL from an actual NULL grouping value.
-
----
-
-# 11. SELECT Query Execution Order
-
-## Syntax Order (Writing Order)
++--------+----------+
+| deptno | SUM(sal) |
++--------+----------+
+|     20 | 10875.00 |
+|     30 |  9400.00 |
+|     10 |  8750.00 |
+|   NULL | 29025.00 |
++--------+----------+
+4 rows in set (0.00 sec)
+```
 
 ```sql
-SELECT column, aggregate_function(column)
-FROM table_name
-WHERE condition
-GROUP BY column
-HAVING condition
-ORDER BY column
-LIMIT offset, count;
+SELECT comm, COUNT(*) FROM emp
+GROUP BY comm;
 ```
 
-## Logical Execution Order
+**What it does:** `NULL` values are **put together in one group** by `GROUP BY` (10 employees have no commission).
 
-```text
-      +----------------------+
-      | 1. FROM / JOIN       |
-      | Identify source rows |
-      +----------------------+
-                 │
-                 ▼
-      +----------------------+
-      | 2. WHERE             |
-      | Filter rows          |
-      +----------------------+
-                 │
-                 ▼
-      +----------------------+
-      | 3. GROUP BY          |
-      | Create groups        |
-      +----------------------+
-                 │
-                 ▼
-      +----------------------+
-      | 4. HAVING            |
-      | Filter groups        |
-      +----------------------+
-                 │
-                 ▼
-      +----------------------+
-      | 5. SELECT            |
-      | Select expressions   |
-      +----------------------+
-                 │
-                 ▼
-      +----------------------+
-      | 6. DISTINCT          |
-      | Remove duplicates    |
-      +----------------------+
-                 │
-                 ▼
-      +----------------------+
-      | 7. ORDER BY          |
-      | Sort result          |
-      +----------------------+
-                 │
-                 ▼
-      +----------------------+
-      | 8. LIMIT             |
-      | Restrict result rows |
-      +----------------------+
+**Expected output:**
+
+```
++---------+----------+
+| comm    | COUNT(*) |
++---------+----------+
+|    NULL |       10 |
+|  300.00 |        1 |
+|  500.00 |        1 |
+| 1400.00 |        1 |
+|    0.00 |        1 |
++---------+----------+
+5 rows in set (0.00 sec)
 ```
 
-This is the logical processing order.
+---
 
-The actual physical execution plan may be different because MySQL optimizes the query.
+## 7. Transactions
 
-## Example
+**Simple meaning:** a **transaction** is a **set of DML queries executed as a single unit**. Either **all** of them are saved, or **none** of them. If any query of the set fails, the other queries are discarded.
+
+**Example (banking):** table `accounts` (`accid`, `type`, `balance`). Transfer Rs. 5000 from account 1 to account 2 needs two updates:
 
 ```sql
-SELECT deptno, SUM(sal) AS total_salary
-FROM emp
-WHERE sal >= 1000
-GROUP BY deptno
-HAVING SUM(sal) > 8000
-ORDER BY total_salary DESC
-LIMIT 1;
+UPDATE accounts SET balance = balance - 5000 WHERE accid = 1;   -- debit
+UPDATE accounts SET balance = balance + 5000 WHERE accid = 2;   -- credit
 ```
 
-Expected output:
+**Diagram: why they must go together**
 
-```text
-+--------+--------------+
-| deptno | total_salary |
-+--------+--------------+
-|     20 |     10075.00 |
-+--------+--------------+
+```
+ Without a transaction                       With a transaction
+ ─────────────────────                       ──────────────────
+ debit  account 1   ✔  (done)                START TRANSACTION
+ ── power failure ──  ✘                      debit  account 1  ✔
+ credit account 2   ✘  (never done)          ── power failure ── ✘
+ → Rs. 5000 has disappeared!                 → everything is undone, both balances are as before ✔
 ```
 
----
+### 7.1 ACID properties
 
-# 12. Transactions
+Every RDBMS transaction has the **ACID** properties:
 
-A transaction is a set of one or more database operations executed as a single logical unit of work.
+| Letter | Property | Meaning |
+|---|---|---|
+| **A** | **Atomicity** | All queries are executed as a **single unit**. If any query fails, the other queries are discarded. |
+| **C** | **Consistency** | When the transaction is completed, **all clients see the same data**. (The database goes from one correct state to another correct state.) |
+| **I** | **Isolation** | Multiple transactions (by the same or multiple clients) are processed **concurrently** without disturbing each other. |
+| **D** | **Durable** | When the transaction is completed, **all the data is saved on the disk** (it survives a crash). |
 
-A transaction can contain INSERT, UPDATE, DELETE and SELECT statements.
+### 7.2 Transaction management commands
 
-The main purpose of a transaction is to maintain data integrity and consistency.
-
-## Real-Life Example: Banking System
-
-Transfer Rs. 5000 from Account A to Account B.
-
-```text
-           BEFORE TRANSACTION
-
-      +-----------+    +-----------+
-      | Account A |    | Account B |
-      |   50000   |    |    500    |
-      +-----------+    +-----------+
-            │                ▲
-            │                │
-            └── Rs. 5000 ────┘
-
-
-           AFTER TRANSACTION
-
-      +-----------+    +-----------+
-      | Account A |    | Account B |
-      |   45000   |    |   5500    |
-      +-----------+    +-----------+
-
-      Total Before = 50500
-
-      Total After  = 50500
-```
-
-SQL operations:
-
-```sql
-UPDATE accounts
-SET balance = balance - 5000
-WHERE accid = 1;
-
-UPDATE accounts
-SET balance = balance + 5000
-WHERE accid = 2;
-```
-
-Problem:
-
-If the first operation succeeds but the second operation fails, money is deducted from Account A but not credited to Account B.
-
-A transaction allows both operations to be committed together or rolled back together.
-
----
-
-# 13. ACID Properties
-
-A reliable database transaction follows ACID properties.
-
-```text
-                 TRANSACTION
-                      │
-                      ▼
-        +---------------------------+
-        |           ACID            |
-        +---------------------------+
-                      │
-       ┌────────┬─────┴─────┬────────┐
-       ▼        ▼           ▼        ▼
-
-   Atomicity Consistency Isolation Durability
-
-   All or    Valid DB    Concurrent Committed
-   nothing   state       operations data saved
-```
-
-## 13.1 Atomicity
-
-Atomicity means all or nothing.
-
-All operations of a transaction must be committed together, or the transaction must be rolled back.
-
-Example:
-
-```text
-       Debit Account A
-              │
-           Success
-              │
-              ▼
-       Credit Account B
-              │
-       ┌──────┴──────┐
-       ▼             ▼
-    Success        Failure
-       │             │
-       ▼             ▼
-     COMMIT       ROLLBACK
-```
-
-Important:
-
-MySQL does not automatically roll back the entire transaction for every SQL error.
-
-The application should explicitly roll back the transaction when an operation fails.
-
-## 13.2 Consistency
-
-A transaction should move the database from one valid state to another valid state.
-
-Example:
-
-```text
-Before Transfer:
-
-A = 50000
-B =   500
-
-Total = 50500
-
-
-After Transfer:
-
-A = 45000
-B =  5500
-
-Total = 50500
-```
-
-Database constraints and correct application logic help maintain consistency.
-
-## 13.3 Isolation
-
-Multiple transactions can execute concurrently without exposing inappropriate intermediate states to each other.
-
-Example:
-
-```text
-       Transaction T1           Transaction T2
-
-       UPDATE Account A         SELECT Account A
-              │                        │
-              ▼                        ▼
-       Uncommitted value        Visible value depends
-                                on isolation level
-              │
-              ▼
-            COMMIT
-```
-
-The exact visibility of changes depends on the transaction isolation level.
-
-## 13.4 Durability
-
-Once a transaction is successfully committed, its changes must survive a system failure under the database's durability guarantees.
-
-```text
-        Transaction
-             │
-             ▼
-           COMMIT
-             │
-             ▼
-       Durable Storage
-             │
-             ▼
-        System Crash
-             │
-             ▼
-       Database Recovery
-             │
-             ▼
-       Committed Changes
-          Preserved
-```
-
----
-
-# 14. Transaction Control Language (TCL)
-
-TCL commands are used to manage transactions.
-
-| Command | Description |
+| Command | Meaning |
 |---|---|
-| START TRANSACTION | Starts a transaction |
-| COMMIT | Permanently accepts transaction changes |
-| ROLLBACK | Discards uncommitted changes |
-| SAVEPOINT | Creates a rollback point |
-| ROLLBACK TO SAVEPOINT | Rolls back to a specified savepoint |
-| RELEASE SAVEPOINT | Removes a savepoint |
-| SET TRANSACTION | Configures transaction characteristics |
+| `START TRANSACTION;` | Begins a transaction. (`BEGIN;` also works.) |
+| `COMMIT WORK;` | **Final save**: all changes are permanently saved. `WORK` is an optional ANSI keyword (`COMMIT;` is the same). |
+| `ROLLBACK WORK;` | **Discard**: all changes of the transaction are cancelled. `WORK` is optional. |
 
-## 14.1 Create Sample Accounts Table
-
-Run this setup once in a practice database.
-
-```sql
-CREATE TABLE accounts (
-    accid INT PRIMARY KEY,
-    type VARCHAR(20),
-    balance DECIMAL(10,2)
-) ENGINE = InnoDB;
-
-INSERT INTO accounts VALUES
-(1, 'Saving', 50000),
-(2, 'Saving', 500);
+```
+  START TRANSACTION;                START TRANSACTION;
+     dml 1;                            dml 1;
+     dml 2;                            dml 2;
+     dml 3;                            dml 3;
+  COMMIT WORK;   → final save       ROLLBACK WORK;   → discard (everything is undone)
 ```
 
+**How it works inside (a simple model):**
+
+- If **no transaction is started**, every DML query is **auto-committed** (saved at once).
+- Once a transaction is started, all DML changes are saved in a **temporary table on the server** (not in the main table). A temporary table is internally created for each transaction.
+- When a `SELECT` is executed during the transaction, the **merged result (original table + changes)** is sent to that client.
+- The transaction is **completed when `COMMIT` or `ROLLBACK`** is done.
+  - `COMMIT`: all changes recorded in the temporary table of that transaction are **permanently saved into the main table**.
+  - `ROLLBACK`: all changes recorded in the temporary table are **permanently discarded**.
+- Any DML operation done **after the completion** of a transaction is again auto-committed.
+
+```mermaid
+flowchart TD
+    A["No transaction<br/>(autocommit = 1)<br/>every DML is saved at once"] -- "START TRANSACTION" --> B["Transaction running<br/>changes go to a temporary area<br/>only this client sees them"]
+    B -- "more DML" --> B
+    B -- "COMMIT" --> C["Changes saved permanently<br/>in the main table"]
+    B -- "ROLLBACK" --> D["Changes discarded<br/>main table is unchanged"]
+    B -- "any DDL statement" --> C
+    B -- "EXIT / power or network failure" --> D
+    C --> A
+    D --> A
+```
+
+> **Note:** MySQL really does this with the **InnoDB** storage engine (undo log and row versions instead of a temporary table). The "temporary table" idea is a simple way to understand it. Tables of the old **MyISAM** engine do **not** support transactions.
+
+### 7.3 Demo: transfer money (`COMMIT`) and cancel a transfer (`ROLLBACK`)
+
 ```sql
+-- banking: accounts table (accid, type, balance, ...)
+CREATE TABLE accounts(accid INT, type VARCHAR(20), balance DECIMAL(10,2));
+INSERT INTO accounts VALUES (1, 'Saving', 50000);
+INSERT INTO accounts VALUES (2, 'Saving', 500);
 SELECT * FROM accounts;
 ```
 
-Expected output:
+**What it does:** Creates the table and two accounts. Account 1 has 50000 and account 2 has 500. (Each insert is auto-committed.)
 
-```text
+**Expected output:**
+
+```
 +-------+--------+----------+
 | accid | type   | balance  |
 +-------+--------+----------+
 |     1 | Saving | 50000.00 |
 |     2 | Saving |   500.00 |
 +-------+--------+----------+
+2 rows in set (0.00 sec)
 ```
-
-## 14.2 START TRANSACTION
-
-Starts an explicit transaction.
 
 ```sql
 START TRANSACTION;
-```
-
-Changes remain uncommitted until the transaction is completed.
-
-## 14.3 COMMIT
-
-COMMIT permanently accepts the changes made during the transaction.
-
-```sql
-START TRANSACTION;
-
-UPDATE accounts
-SET balance = balance - 5000
-WHERE accid = 1;
-
-UPDATE accounts
-SET balance = balance + 5000
-WHERE accid = 2;
-
-COMMIT;
-```
-
-```sql
+UPDATE accounts SET balance = balance - 5000 WHERE accid = 1;
 SELECT * FROM accounts;
 ```
 
-Expected output:
+**What it does:** The debit is done **inside the transaction**. This client already sees the new balance.
 
-```text
+**Expected output:**
+
+```
++-------+--------+----------+
+| accid | type   | balance  |
++-------+--------+----------+
+|     1 | Saving | 45000.00 |
+|     2 | Saving |   500.00 |
++-------+--------+----------+
+2 rows in set (0.00 sec)
+```
+
+```sql
+UPDATE accounts SET balance = balance + 5000 WHERE accid = 2;
+SELECT * FROM accounts;
+```
+
+**What it does:** The credit is done. Both changes are still only in the transaction (not yet permanent).
+
+**Expected output:**
+
+```
 +-------+--------+----------+
 | accid | type   | balance  |
 +-------+--------+----------+
 |     1 | Saving | 45000.00 |
 |     2 | Saving |  5500.00 |
 +-------+--------+----------+
+2 rows in set (0.00 sec)
 ```
 
-## 14.4 ROLLBACK
-
-ROLLBACK discards uncommitted changes.
-
-Continue from the previous committed balances.
-
 ```sql
-START TRANSACTION;
-
-UPDATE accounts
-SET balance = balance - 2000
-WHERE accid = 1;
-
-UPDATE accounts
-SET balance = balance + 2000
-WHERE accid = 2;
-
+COMMIT WORK;
 SELECT * FROM accounts;
 ```
 
-Output before rollback in the same session:
+**What it does:** `COMMIT` saves both changes permanently as one unit. The balances stay as they are.
 
-```text
+**Expected output:**
+
+```
++-------+--------+----------+
+| accid | type   | balance  |
++-------+--------+----------+
+|     1 | Saving | 45000.00 |
+|     2 | Saving |  5500.00 |
++-------+--------+----------+
+2 rows in set (0.00 sec)
+```
+
+```sql
+START TRANSACTION;
+UPDATE accounts SET balance = balance - 2000 WHERE accid = 1;
+SELECT * FROM accounts;
+UPDATE accounts SET balance = balance + 2000 WHERE accid = 2;
+SELECT * FROM accounts;
+```
+
+**What it does:** A second transfer of Rs. 2000. Inside the transaction the balances are 43000 and 7500.
+
+**Expected output:**
+
+```
 +-------+--------+----------+
 | accid | type   | balance  |
 +-------+--------+----------+
 |     1 | Saving | 43000.00 |
 |     2 | Saving |  7500.00 |
 +-------+--------+----------+
+2 rows in set (0.00 sec)
 ```
 
 ```sql
-ROLLBACK;
-
+ROLLBACK WORK;
 SELECT * FROM accounts;
 ```
 
-Output after rollback:
+**What it does:** `ROLLBACK` throws away both updates. The balances are back to the last committed values.
 
-```text
+**Expected output:**
+
+```
 +-------+--------+----------+
 | accid | type   | balance  |
 +-------+--------+----------+
 |     1 | Saving | 45000.00 |
 |     2 | Saving |  5500.00 |
 +-------+--------+----------+
+2 rows in set (0.00 sec)
 ```
 
-## Transaction Flowchart
+### 7.4 `autocommit`
 
-```text
-        +-------------------+
-        | START TRANSACTION |
-        +-------------------+
-                  │
-                  ▼
-        +-------------------+
-        | Execute SQL       |
-        | Operations        |
-        +-------------------+
-                  │
-                  ▼
-          /---------------\
-         / All operations  \
-         \   successful?   /
-          \---------------/
-             │         │
-           YES         NO
-             │         │
-             ▼         ▼
-        +--------+  +----------+
-        | COMMIT |  | ROLLBACK |
-        +--------+  +----------+
-             │         │
-             ▼         ▼
-         Changes     Changes
-         Accepted    Discarded
-             │         │
-             └────┬────┘
-                  ▼
-          Transaction Ends
-```
+- In MySQL the variable `autocommit` is **1 by default**, so **every DML command is auto-committed** into the database (each query is its own transaction).
+- Setting `autocommit = 0` means **a transaction is always running**: after each `COMMIT` or `ROLLBACK`, the current transaction is completed and a **new transaction starts immediately and automatically**.
+- `autocommit` can be changed at two levels:
 
-Important:
-
-- COMMIT WORK and COMMIT are equivalent.
-- ROLLBACK WORK and ROLLBACK are equivalent.
-- WORK is an optional keyword.
-- Committed changes cannot be undone using a normal ROLLBACK.
-- Transactions require a transactional storage engine such as InnoDB.
-
----
-
-# 15. Autocommit
-
-By default, MySQL has autocommit enabled.
+| Level | Applies to | How |
+|---|---|---|
+| **Session level** | Only the **current client session** (when the client exits, the setting is restored) | `SET autocommit = 0;` |
+| **Global level** | **All sessions of all users** | Set in the `my.ini` file (by the database admin) |
 
 ```sql
 SELECT @@autocommit;
 ```
 
-Expected output:
+**What it does:** The default value is 1 (autocommit ON).
 
-```text
+**Expected output:**
+
+```
 +--------------+
 | @@autocommit |
 +--------------+
 |            1 |
 +--------------+
+1 row in set (0.00 sec)
 ```
-
-## 15.1 Autocommit = 1
-
-Each successful standalone DML statement is automatically committed.
-
-```text
-        AUTOCOMMIT = 1
-
-    UPDATE statement 1
-             │
-             ▼
-       Automatic COMMIT
-
-    UPDATE statement 2
-             │
-             ▼
-       Automatic COMMIT
-
-    DELETE statement 3
-             │
-             ▼
-       Automatic COMMIT
-```
-
-An explicit START TRANSACTION allows multiple statements to execute within one transaction even when autocommit is enabled.
-
-## 15.2 Autocommit = 0
 
 ```sql
 SET autocommit = 0;
+SELECT @@autocommit;
 ```
 
-Changes to transactional tables must be committed explicitly.
+**What it does:** Turns autocommit OFF for this session.
 
-```text
-        AUTOCOMMIT = 0
+**Expected output:**
 
-       Transaction Begins
-               │
-               ▼
-          UPDATE 1
-               │
-               ▼
-          UPDATE 2
-               │
-               ▼
-          DELETE 3
-               │
-               ▼
-       COMMIT / ROLLBACK
-               │
-               ▼
-       Next Transaction
 ```
+Query OK, 0 rows affected (0.00 sec)
 
-Example:
++--------------+
+| @@autocommit |
++--------------+
+|            0 |
++--------------+
+1 row in set (0.00 sec)
+```
 
 ```sql
-SET autocommit = 0;
+SELECT * FROM dept;
+DELETE FROM dept;
+SELECT * FROM dept;
+```
 
-UPDATE accounts
-SET balance = balance + 1000
-WHERE accid = 1;
+**What it does:** With autocommit OFF, the `DELETE` is inside a running transaction. This client sees an empty table.
 
+**Expected output:**
+
+```
++--------+------------+----------+
+| deptno | dname      | loc      |
++--------+------------+----------+
+|     10 | ACCOUNTING | NEW YORK |
+|     20 | RESEARCH   | DALLAS   |
+|     30 | SALES      | CHICAGO  |
+|     40 | OPERATIONS | BOSTON   |
++--------+------------+----------+
+4 rows in set (0.00 sec)
+
+Query OK, 4 rows affected (0.00 sec)
+
+Empty set (0.00 sec)
+```
+
+```sql
 ROLLBACK;
+SELECT * FROM dept;
 ```
 
-The update is discarded.
+**What it does:** The delete is cancelled and the 4 departments are back. (Run `SET autocommit = 1;` to go back to the default.)
 
-Enable autocommit again:
+**Expected output:**
 
-```sql
-SET autocommit = 1;
+```
+Query OK, 0 rows affected (0.00 sec)
+
++--------+------------+----------+
+| deptno | dname      | loc      |
++--------+------------+----------+
+|     10 | ACCOUNTING | NEW YORK |
+|     20 | RESEARCH   | DALLAS   |
+|     30 | SALES      | CHICAGO  |
+|     40 | OPERATIONS | BOSTON   |
++--------+------------+----------+
+4 rows in set (0.00 sec)
 ```
 
-Important:
+### 7.5 DDL statements commit the transaction automatically
 
-Changing autocommit from 0 to 1 implicitly commits an active transaction.
-
-## 15.3 Session-Level and Global-Level Settings
-
-Session level:
+- A transaction is a set of **DML** statements.
+- If **any DDL statement** (`CREATE`, `ALTER`, `DROP`, `TRUNCATE` ...) is executed, the **current transaction is automatically committed**. After that, `ROLLBACK` has nothing to undo.
 
 ```sql
-SET SESSION autocommit = 0;
+SELECT @@autocommit;
+START TRANSACTION;
+SELECT * FROM dept;
+INSERT INTO dept VALUES (50, 'SECURITY', 'JAMMU');
+SELECT * FROM dept;
+CREATE TABLE temp(id INT, val CHAR(20));
+-- DDL command: commits the current tx i.e. all changes are saved permanently.
+ROLLBACK;
+-- nothing to discard: changes were already saved.
+SELECT * FROM dept;
 ```
 
-- Applies to the current connection only.
-- Other connections are unaffected.
+**What it does:** The `INSERT` is inside the transaction, then the DDL `CREATE TABLE` commits it silently. The `ROLLBACK` cannot bring department 50 back out, so it stays.
 
-Global level:
+(Assume `autocommit` is back to 1.)
 
-```sql
-SET GLOBAL autocommit = 0;
+**Expected output:**
+
+```
++--------------+
+| @@autocommit |
++--------------+
+|            1 |
++--------------+
+
+Query OK, 0 rows affected (0.00 sec)
+
++--------+------------+----------+
+| deptno | dname      | loc      |
++--------+------------+----------+
+|     10 | ACCOUNTING | NEW YORK |
+|     20 | RESEARCH   | DALLAS   |
+|     30 | SALES      | CHICAGO  |
+|     40 | OPERATIONS | BOSTON   |
++--------+------------+----------+
+4 rows in set (0.00 sec)
+
+Query OK, 1 row affected (0.00 sec)
+
++--------+------------+----------+
+| deptno | dname      | loc      |
++--------+------------+----------+
+|     10 | ACCOUNTING | NEW YORK |
+|     20 | RESEARCH   | DALLAS   |
+|     30 | SALES      | CHICAGO  |
+|     40 | OPERATIONS | BOSTON   |
+|     50 | SECURITY   | JAMMU    |
++--------+------------+----------+
+5 rows in set (0.00 sec)
+
+Query OK, 0 rows affected (0.02 sec)
+
+Query OK, 0 rows affected (0.00 sec)
+
++--------+------------+----------+
+| deptno | dname      | loc      |
++--------+------------+----------+
+|     10 | ACCOUNTING | NEW YORK |
+|     20 | RESEARCH   | DALLAS   |
+|     30 | SALES      | CHICAGO  |
+|     40 | OPERATIONS | BOSTON   |
+|     50 | SECURITY   | JAMMU    |
++--------+------------+----------+
+5 rows in set (0.00 sec)
 ```
 
-- Requires appropriate administrative privileges.
-- Changes the default for new connections.
-- Existing sessions retain their session setting.
+### 7.6 Exit and failures
 
-Check settings:
+- Any **power failure, system failure or network failure** automatically **rolls back** the current (uncommitted) transaction.
+- When the client **exits** (`EXIT;`), the current transaction is also **rolled back**.
+- Transactions are **isolated** from each other and are consistent.
 
 ```sql
-SELECT @@SESSION.autocommit;
-SELECT @@GLOBAL.autocommit;
+START TRANSACTION;
+SELECT * FROM dept;
+DELETE FROM dept WHERE deptno = 50;
+SELECT * FROM dept;
+EXIT;
+```
+
+**What it does:** Department 50 is deleted only inside the transaction. The client exits **without** `COMMIT`.
+
+**Expected output:**
+
+```
++--------+------------+----------+
+| deptno | dname      | loc      |
++--------+------------+----------+
+|     10 | ACCOUNTING | NEW YORK |
+|     20 | RESEARCH   | DALLAS   |
+|     30 | SALES      | CHICAGO  |
+|     40 | OPERATIONS | BOSTON   |
+|     50 | SECURITY   | JAMMU    |
++--------+------------+----------+
+5 rows in set (0.00 sec)
+
+Query OK, 1 row affected (0.00 sec)
+
++--------+------------+----------+
+| deptno | dname      | loc      |
++--------+------------+----------+
+|     10 | ACCOUNTING | NEW YORK |
+|     20 | RESEARCH   | DALLAS   |
+|     30 | SALES      | CHICAGO  |
+|     40 | OPERATIONS | BOSTON   |
++--------+------------+----------+
+4 rows in set (0.00 sec)
+
+Bye
+```
+
+```sql
+-- on new login
+SELECT * FROM dept;
+```
+
+**What it does:** The delete was rolled back by the `EXIT`, so department 50 is still there. (Clean up with `DELETE FROM dept WHERE deptno = 50;` before the next examples.)
+
+**Expected output:**
+
+```
++--------+------------+----------+
+| deptno | dname      | loc      |
++--------+------------+----------+
+|     10 | ACCOUNTING | NEW YORK |
+|     20 | RESEARCH   | DALLAS   |
+|     30 | SALES      | CHICAGO  |
+|     40 | OPERATIONS | BOSTON   |
+|     50 | SECURITY   | JAMMU    |
++--------+------------+----------+
+5 rows in set (0.00 sec)
 ```
 
 ---
 
-# 16. Implicit Commit
+## 8. Savepoints
 
-Some SQL statements automatically commit the current transaction.
+**Simple meaning:** a **savepoint** is the **state of the database tables (data) at a moment inside a transaction**. It is a bookmark. You can later **roll back to a savepoint** and keep the work done before it, instead of cancelling the whole transaction.
 
-This is called an implicit commit.
+- Create savepoints at the **end of each logical section of work**.
+- The user may choose to **roll back to any of the savepoints**.
+- **`COMMIT` always commits the whole transaction.**
+- **`ROLLBACK` or `COMMIT` clears all savepoints.**
 
-Common examples in MySQL:
+**Diagram: savepoints**
 
-- CREATE TABLE
-- ALTER TABLE
-- DROP TABLE
-- TRUNCATE TABLE
-- RENAME TABLE
-- START TRANSACTION when a transaction is already active
+```
+ START TRANSACTION;                ──► temp table is created
+    dml 1;  ✔ ┐
+    dml 2;  ✔ ┘ ───────────────────► changes added in temp table
+ SAVEPOINT sa1;                    ──► savepoint S1 (state after dml 2)  ◄───────────────┐
+    dml 3;  ✘ ┐                                                                            │
+    dml 4;  ✘ ┘ ───────────────────► changes added in temp table  ┐                        │
+ SAVEPOINT sa2;                    ──► savepoint S2               │  these changes are     │
+    dml 5;  ✘ ┐                                                   │  DISCARDED             │
+    dml 6;  ✘ ┘ ───────────────────► changes added in temp table  ┘                        │
+ ROLLBACK TO sa1;                  ──► changes made after sa1 are discarded ──────────────┘
+    dml 7;  ✔ ┐
+    dml 8;  ✔ ┘ ───────────────────► changes added in temp table
+ COMMIT;  (or ROLLBACK)            ──► COMMIT saves dml 1, 2, 7, 8.  ROLLBACK would discard the temp table.
+```
 
-## Example
+| Command | Meaning |
+|---|---|
+| `SAVEPOINT name;` | Creates a savepoint |
+| `ROLLBACK TO name;` | Undoes the changes made after that savepoint. The transaction **continues** (it is not finished). Savepoints created after `name` are removed. |
+| `RELEASE SAVEPOINT name;` | Removes a savepoint (no data change) |
 
 ```sql
 START TRANSACTION;
-
-UPDATE accounts
-SET balance = balance + 1000
-WHERE accid = 1;
-
-CREATE TABLE tx_demo (
-    id INT
-);
-
-ROLLBACK;
+INSERT INTO dept VALUES (60, 'HR', 'PUNE');       -- dml 1
+SAVEPOINT sa1;
+INSERT INTO dept VALUES (70, 'IT', 'MUMBAI');    -- dml 2
+SAVEPOINT sa2;
+INSERT INTO dept VALUES (90, 'TEST', 'GOA');     -- dml 3
+SELECT * FROM dept;
 ```
 
-## Diagram
+**What it does:** (Department 50 is present from the earlier example.) Three rows are inserted. Two savepoints are set between them.
 
-```text
-       START TRANSACTION
-               │
-               ▼
-        UPDATE accounts
-               │
-        Uncommitted Change
-               │
-               ▼
-         CREATE TABLE
-               │
-               ▼
-         Implicit COMMIT
-               │
-               ▼
-          Change Saved
-               │
-               ▼
-            ROLLBACK
-               │
-               ▼
-       Cannot undo the
-       committed UPDATE
+**Expected output:**
+
+```
++--------+------------+----------+
+| deptno | dname      | loc      |
++--------+------------+----------+
+|     10 | ACCOUNTING | NEW YORK |
+|     20 | RESEARCH   | DALLAS   |
+|     30 | SALES      | CHICAGO  |
+|     40 | OPERATIONS | BOSTON   |
+|     50 | SECURITY   | JAMMU    |
+|     60 | HR         | PUNE     |
+|     70 | IT         | MUMBAI   |
+|     90 | TEST       | GOA      |
++--------+------------+----------+
+8 rows in set (0.00 sec)
 ```
 
-Important:
+```sql
+ROLLBACK TO sa1;
+SELECT * FROM dept;
+```
 
-Most DDL statements cause an implicit commit.
+**What it does:** The changes made **after** `sa1` (departments 70 and 90) are discarded. Department 60 (before `sa1`) is kept. The transaction is still open.
 
-There are exceptions, such as CREATE TEMPORARY TABLE and DROP TEMPORARY TABLE.
+**Expected output:**
 
-However, these temporary-table DDL operations themselves are not rolled back.
+```
++--------+------------+----------+
+| deptno | dname      | loc      |
++--------+------------+----------+
+|     10 | ACCOUNTING | NEW YORK |
+|     20 | RESEARCH   | DALLAS   |
+|     30 | SALES      | CHICAGO  |
+|     40 | OPERATIONS | BOSTON   |
+|     50 | SECURITY   | JAMMU    |
+|     60 | HR         | PUNE     |
++--------+------------+----------+
+6 rows in set (0.00 sec)
+```
 
-## DELETE vs TRUNCATE vs DROP
+```sql
+ROLLBACK TO sa2;
+```
 
-| DELETE | TRUNCATE | DROP |
-|---|---|---|
-| DML command | DDL command | DDL command |
-| Removes selected or all rows | Removes all rows | Removes entire table |
-| Supports WHERE | Does not support WHERE | Does not support WHERE |
-| Can be rolled back before commit with InnoDB | Cannot be undone using normal ROLLBACK | Cannot be undone using normal ROLLBACK |
-| Table structure remains | Table structure remains | Table structure removed |
+**What it does:** `sa2` was created after `sa1`, so it was removed by the rollback to `sa1`. It no longer exists.
 
-## Connection Failure
+**Expected output:**
 
-If a connection closes with an active uncommitted InnoDB transaction, MySQL rolls it back.
+```
+ERROR 1305 (42000): SAVEPOINT sa2 does not exist
+```
 
-During crash recovery, incomplete transactions are normally rolled back.
+```sql
+INSERT INTO dept VALUES (80, 'ADMIN', 'DELHI');
+COMMIT;
+SELECT * FROM dept;
+```
 
-Committed transactions are recovered according to durability guarantees.
+**What it does:** One more insert, then `COMMIT` saves the **whole** transaction: 60 and 80 are permanent, 70 and 90 never were. All savepoints are now cleared.
+
+**Expected output:**
+
+```
++--------+------------+----------+
+| deptno | dname      | loc      |
++--------+------------+----------+
+|     10 | ACCOUNTING | NEW YORK |
+|     20 | RESEARCH   | DALLAS   |
+|     30 | SALES      | CHICAGO  |
+|     40 | OPERATIONS | BOSTON   |
+|     50 | SECURITY   | JAMMU    |
+|     60 | HR         | PUNE     |
+|     80 | ADMIN      | DELHI    |
++--------+------------+----------+
+7 rows in set (0.00 sec)
+```
+
+Clean up the practice rows: `DELETE FROM dept WHERE deptno IN (50, 60, 80);` (auto-committed).
 
 ---
 
-# 17. Transaction Management with Savepoints
+## 9. Isolation and Row Locking
 
-A savepoint is a named rollback point created inside a transaction.
+### 9.1 Other clients do not see uncommitted changes (isolation)
 
-It allows partial rollback without cancelling the complete transaction.
+While a transaction is running, **only that client sees its own changes**. Other clients see the **old committed values** until the first client does `COMMIT`.
 
-## Syntax
-
-```sql
-SAVEPOINT savepoint_name;
+```mermaid
+sequenceDiagram
+    participant A as Client A (edac)
+    participant DB as Database
+    participant B as Client B (root)
+    A->>DB: START TRANSACTION
+    A->>DB: UPDATE accounts SET balance = balance - 200 WHERE accid = 1
+    A->>DB: SELECT * FROM accounts
+    DB-->>A: 1 = 44800 (A sees its own change)
+    B->>DB: SELECT * FROM accounts
+    DB-->>B: 1 = 45000 (B still sees the OLD value)
+    A->>DB: COMMIT
+    B->>DB: SELECT * FROM accounts
+    DB-->>B: 1 = 44800 (now the change is visible)
 ```
 
 ```sql
-ROLLBACK TO SAVEPOINT savepoint_name;
-```
-
-```sql
-RELEASE SAVEPOINT savepoint_name;
-```
-
-## Diagram: Savepoint Working
-
-```text
-       START TRANSACTION
-                │
-                ▼
-             DML 1     ✓
-                │
-             DML 2     ✓
-                │
-                ▼
-          SAVEPOINT S1 ◄───────────┐
-                │                  │
-             DML 3     X           │
-                │                  │
-             DML 4     X           │
-                │                  │
-                ▼                  │
-          SAVEPOINT S2             │
-                │                  │
-             DML 5     X           │
-                │                  │
-             DML 6     X           │
-                │                  │
-                ▼                  │
-          ROLLBACK TO S1 ──────────┘
-                │
-                ▼
-             DML 7     ✓
-                │
-             DML 8     ✓
-                │
-                ▼
-              COMMIT
-                │
-                ▼
-        Changes Permanently Saved
-
-        Retained  : DML 1, 2, 7, 8
-        Discarded : DML 3, 4, 5, 6
-```
-
-## Example
-
-Assume initial balances:
-
-```text
-Account 1 = 45000
-Account 2 =  5500
-```
-
-```sql
+-- Client A
 START TRANSACTION;
-
-UPDATE accounts
-SET balance = balance - 1000
-WHERE accid = 1;
-
-UPDATE accounts
-SET balance = balance + 1000
-WHERE accid = 2;
-
-SAVEPOINT s1;
-
-UPDATE accounts
-SET balance = balance - 2000
-WHERE accid = 1;
-
-UPDATE accounts
-SET balance = balance + 2000
-WHERE accid = 2;
-
-SAVEPOINT s2;
-
+UPDATE accounts SET balance = balance - 200 WHERE accid = 1;
 SELECT * FROM accounts;
 ```
 
-Expected output:
+**What it does:** Client A sees its own change (44800).
 
-```text
-+-------+----------+
-| accid | balance  |
-+-------+----------+
-|     1 | 42000.00 |
-|     2 |  8500.00 |
-+-------+----------+
+**Expected output:**
+
 ```
-
-Rollback to s1:
-
-```sql
-ROLLBACK TO SAVEPOINT s1;
-
-SELECT accid, balance
-FROM accounts;
-```
-
-Expected output:
-
-```text
-+-------+----------+
-| accid | balance  |
-+-------+----------+
-|     1 | 44000.00 |
-|     2 |  6500.00 |
-+-------+----------+
++-------+--------+----------+
+| accid | type   | balance  |
++-------+--------+----------+
+|     1 | Saving | 44800.00 |
+|     2 | Saving |  5500.00 |
++-------+--------+----------+
+2 rows in set (0.00 sec)
 ```
 
 ```sql
+-- Client B (at the same time)
+SELECT * FROM accounts;
+```
+
+**What it does:** Client B still sees the **old committed** balance (45000), because A has not committed.
+
+**Expected output:**
+
+```
++-------+--------+----------+
+| accid | type   | balance  |
++-------+--------+----------+
+|     1 | Saving | 45000.00 |
+|     2 | Saving |  5500.00 |
++-------+--------+----------+
+2 rows in set (0.00 sec)
+```
+
+```sql
+-- Client A
 COMMIT;
+-- Client B
+SELECT * FROM accounts;
 ```
 
-## Savepoint Rules
+**What it does:** After A's `COMMIT`, B sees the new balance (44800).
 
-- A savepoint exists only within the current transaction.
-- ROLLBACK TO SAVEPOINT does not end the transaction.
-- COMMIT commits all remaining transaction changes.
-- COMMIT and full ROLLBACK remove all savepoints.
-- Rolling back to an earlier savepoint removes later savepoints.
-- RELEASE SAVEPOINT removes the named savepoint without undoing changes.
-- A savepoint is not a permanent database backup.
-- Savepoints do not necessarily release all locks acquired after them.
+**Expected output:**
 
----
-
-# 18. Internal Working of Transactions
-
-InnoDB manages transactions using:
-
-1. Buffer Pool
-2. Undo Log
-3. Redo Log
-4. Transaction Locks
-5. MVCC (Multi-Version Concurrency Control)
-
-## Internal Architecture
-
-```text
-          +-----------------------+
-          |      CLIENT           |
-          |    SQL / JDBC         |
-          +-----------------------+
-                      │
-                      ▼
-          +-----------------------+
-          |     MySQL SERVER      |
-          +-----------------------+
-                      │
-                      ▼
-          +-----------------------+
-          |  InnoDB Transaction   |
-          |       Manager         |
-          +-----------------------+
-                      │
-        ┌─────────────┼─────────────┐
-        ▼             ▼             ▼
-
-   +----------+  +----------+  +----------+
-   | Undo Log |  |  Buffer  |  | Redo Log |
-   |          |  |   Pool   |  |          |
-   | Previous |  | Modified |  | Recovery |
-   | Versions |  |  Pages   |  | Records  |
-   +----------+  +----------+  +----------+
-        │             │             │
-        ▼             ▼             ▼
-    Rollback       Database       Crash
-    and MVCC        Files        Recovery
+```
++-------+--------+----------+
+| accid | type   | balance  |
++-------+--------+----------+
+|     1 | Saving | 44800.00 |
+|     2 | Saving |  5500.00 |
++-------+--------+----------+
+2 rows in set (0.00 sec)
 ```
 
-## Undo Log
+### 9.2 Row locking (optimistic locking, done automatically)
 
-Stores information required to undo changes and reconstruct earlier row versions.
+- When a user **updates or deletes a row inside a transaction**, that row is **locked** and becomes **read-only for the other users**.
+- The other users **see the old row values** until the first user commits.
+- If other users try to **modify or delete the locked row**, their transaction processing is **blocked** until the row is unlocked.
+- Other users **can `INSERT`** into that table. They can also **`UPDATE` or `DELETE` other rows**.
+- The locks are **released automatically when `COMMIT` / `ROLLBACK`** is done by the user.
+- This whole process is done **automatically in MySQL**. It is commonly called **"optimistic locking"** in this context.
 
-Used for:
-
-- Transaction rollback
-- Consistent reads
-- MVCC
-
-## Redo Log
-
-Records information required to recover changes after a crash.
-
-Used for:
-
-- Crash recovery
-- Durability
-
-## Buffer Pool
-
-An area of memory used by InnoDB to cache table and index pages.
-
-Modified pages can remain in memory and be written to database files later.
-
-## MVCC
-
-MVCC stands for Multi-Version Concurrency Control.
-
-It allows consistent reads using appropriate row versions while other transactions modify data.
-
-```text
-        Original Row Version
-
-        balance = 45000
-                │
-                ▼
-       Transaction T1 UPDATE
-                │
-                ▼
-        New Row Version
-
-        balance = 44000
-                │
-                └────► Undo Information
-                        Previous Version
-                        balance = 45000
+```mermaid
+sequenceDiagram
+    participant A as Client A (edac)
+    participant DB as Table dept (row 40)
+    participant B as Client B (root)
+    A->>DB: START TRANSACTION
+    A->>DB: UPDATE dept SET loc = 'PUNE' WHERE deptno = 40
+    Note over DB: row 40 is now LOCKED by A
+    B->>DB: SELECT * FROM dept
+    DB-->>B: row 40 shows BOSTON (old value, reading is allowed)
+    B->>DB: INSERT a new department / UPDATE another row
+    DB-->>B: allowed
+    B->>DB: DELETE FROM dept WHERE deptno = 40
+    Note over B,DB: B waits... (blocked)
+    DB-->>B: ERROR 1205 Lock wait timeout exceeded
+    A->>DB: COMMIT
+    Note over DB: lock released
 ```
-
-Note:
-
-The temporary-table explanation used in the lecture is a conceptual simplification.
-
-InnoDB does not create a separate temporary copy of the complete table for every transaction.
-
-## Transaction States
-
-(Added Important Point)
-
-```text
-                ACTIVE
-                   │
-          ┌────────┴────────┐
-          ▼                 ▼
-
-  PARTIALLY COMMITTED     FAILED
-          │                 │
-          │ Failure         │
-          ├────────────────►│
-          │                 ▼
-          ▼              ABORTED
-      COMMITTED             │
-          │                 │
-          └────────┬────────┘
-                   ▼
-               TERMINATED
-```
-
-| State | Description |
-|---|---|
-| Active | Transaction is executing |
-| Partially Committed | Final operation has executed, but commit is not yet complete |
-| Committed | Transaction completed successfully |
-| Failed | Transaction cannot continue normally |
-| Aborted | Transaction changes have been rolled back |
-| Terminated | Transaction has finished |
-
----
-
-# 19. Row-Level Locking
-
-Locking is used to control concurrent access to database records.
-
-When an InnoDB transaction updates or deletes a row, MySQL automatically acquires the required locks.
-
-Other transactions attempting conflicting modifications must wait until the lock is released or an error occurs.
-
-## Diagram
-
-```text
-       TRANSACTION T1             TRANSACTION T2
-       ==============             ==============
-
-       START TRANSACTION          START TRANSACTION
-               │                          │
-               ▼                          │
-       UPDATE Account 1                   │
-               │                          │
-               ▼                          ▼
-        +-------------+           UPDATE Account 1
-        | Account 1   |                   │
-        |   LOCKED    |◄──────────────────┘
-        +-------------+                   │
-               │                          ▼
-               │                       WAITING
-               │                          │
-               ▼                          │
-             COMMIT                       │
-               │                          │
-               ▼                          │
-         LOCK RELEASED ──────────────────►│
-                                          ▼
-                                   Acquire Lock
-                                          │
-                                          ▼
-                                   Execute UPDATE
-                                          │
-                                          ▼
-                                        COMMIT
-```
-
-## Practical Example: Two MySQL Sessions
-
-Open two MySQL command-line windows.
-
-Use the same database in both sessions.
-
-### Session 1
 
 ```sql
+-- Client A (edac)
 START TRANSACTION;
-
-UPDATE accounts
-SET balance = balance + 1000
-WHERE accid = 1;
+UPDATE dept SET loc = 'PUNE' WHERE deptno = 40;
 ```
 
-Do not commit yet.
+**What it does:** Client A changes row 40. The row is locked until A finishes.
 
-### Session 2
+**Expected output:**
+
+```
+Query OK, 0 rows affected (0.00 sec)
+
+Query OK, 1 row affected (0.02 sec)
+Rows matched: 1  Changed: 1  Warnings: 0
+```
 
 ```sql
+-- Client B (root)
+SELECT * FROM dept;
+```
+
+**What it does:** Reading is **not blocked**. B sees the old value (BOSTON).
+
+**Expected output:**
+
+```
++--------+------------+----------+
+| deptno | dname      | loc      |
++--------+------------+----------+
+|     10 | ACCOUNTING | NEW YORK |
+|     20 | RESEARCH   | DALLAS   |
+|     30 | SALES      | CHICAGO  |
+|     40 | OPERATIONS | BOSTON   |
++--------+------------+----------+
+4 rows in set (0.00 sec)
+```
+
+```sql
+-- Client B (root)
+DELETE FROM dept WHERE deptno = 40;
+```
+
+**What it does:** B tries to change the locked row, so it **waits**. If A does not commit within the lock wait time (**50 seconds** by default, variable `innodb_lock_wait_timeout`), MySQL gives an error. The error only cancels this statement, not the whole transaction.
+
+**Expected output:**
+
+```
+ERROR 1205 (HY000): Lock wait timeout exceeded; try restarting transaction
+```
+
+```sql
+-- Client A (edac)
+COMMIT;
+SELECT * FROM dept;
+```
+
+**What it does:** After A commits, the lock is released and everybody sees location PUNE for department 40.
+
+**Expected output:**
+
+```
++--------+------------+----------+
+| deptno | dname      | loc      |
++--------+------------+----------+
+|     10 | ACCOUNTING | NEW YORK |
+|     20 | RESEARCH   | DALLAS   |
+|     30 | SALES      | CHICAGO  |
+|     40 | OPERATIONS | PUNE     |
++--------+------------+----------+
+4 rows in set (0.00 sec)
+```
+
+### 9.3 Pessimistic locking (`SELECT ... FOR UPDATE`)
+
+- **Optimistic locking:** MySQL locks the row **automatically after** the update/delete (inside a transaction).
+- **Pessimistic locking:** the **user locks a row in advance**, **before** updating or deleting it (inside a transaction), using `SELECT ... FOR UPDATE`. Other users who try to lock the same row with `FOR UPDATE` **wait** until the first user finishes.
+
+```mermaid
+sequenceDiagram
+    participant A as Client A (edac)
+    participant DB as Row 40 of dept
+    participant B as Client B (root)
+    A->>DB: (1) START TRANSACTION
+    A->>DB: (2) SELECT * FROM dept WHERE deptno = 40 FOR UPDATE
+    Note over DB: row 40 is locked in advance
+    B->>DB: (3) SELECT * FROM dept WHERE deptno = 40 FOR UPDATE
+    Note over B,DB: blocked (waiting)
+    A->>DB: (4) UPDATE dept SET loc = 'BOSTON' WHERE deptno = 40
+    A->>DB: (5) COMMIT
+    Note over DB: lock released
+    DB-->>B: (6) row is returned now, with the NEW value
+```
+
+```sql
+-- Client A (edac)
 START TRANSACTION;
-
-UPDATE accounts
-SET balance = balance + 500
-WHERE accid = 1;
+SELECT * FROM dept WHERE deptno = 40 FOR UPDATE;
+-- lock the row for update/delete
 ```
 
-Session 2 waits because Session 1 holds a conflicting lock.
+**What it does:** Client A reads row 40 and **locks it** at the same time.
 
-### Session 1
+**Expected output:**
+
+```
++--------+------------+--------+
+| deptno | dname      | loc    |
++--------+------------+--------+
+|     40 | OPERATIONS | BOSTON |
++--------+------------+--------+
+1 row in set (0.00 sec)
+```
 
 ```sql
+-- Client B (root)
+SELECT * FROM dept WHERE deptno = 40 FOR UPDATE;
+-- blocked
+```
+
+**What it does:** B asks for the same lock, so B **waits** (it shows no prompt, the cursor just waits).
+
+**Expected output:**
+
+```
+(waiting ... the statement does not return)
+```
+
+```sql
+-- Client A (edac)
+UPDATE dept SET loc = 'MUMBAI' WHERE deptno = 40;
 COMMIT;
+-- lock released
 ```
 
-The lock is released.
+**What it does:** A changes the row and commits. The lock is released.
 
-Session 2 can now continue if its lock wait has not timed out.
+**Expected output:**
 
-### Session 2
-
-```sql
-COMMIT;
 ```
+Query OK, 1 row affected (0.02 sec)
+Rows matched: 1  Changed: 1  Warnings: 0
 
-## Important Points
-
-- Locks are normally released after COMMIT or ROLLBACK.
-- Other sessions can usually read a committed row version using normal SELECT.
-- Conflicting UPDATE, DELETE and locking reads may wait.
-- Other nonconflicting rows can generally be modified.
-- Indexes affect the number and range of records locked.
-- InnoDB can also acquire gap and next-key locks.
-
-## Shared Lock vs Exclusive Lock
-
-(Added Important Point)
-
-| Shared Lock (S) | Exclusive Lock (X) |
-|---|---|
-| Used for locking reads | Used for modifications |
-| Multiple compatible shared locks are allowed | Conflicting locks are blocked |
-| Prevents conflicting writes | Prevents conflicting locking reads and writes |
-| SELECT ... FOR SHARE | SELECT ... FOR UPDATE, UPDATE, DELETE |
-
-Lock compatibility on the same record:
-
-```text
-+----------------+----------+-----------+
-| Requested Lock | Existing | Existing  |
-|                | S Lock   | X Lock    |
-+----------------+----------+-----------+
-| Shared (S)     | Allowed  | Wait      |
-| Exclusive (X)  | Wait     | Wait      |
-+----------------+----------+-----------+
-```
-
-Normal MVCC reads do not necessarily require shared row locks.
-
----
-
-# 20. Optimistic and Pessimistic Locking
-
-## 20.1 Automatic Locking
-
-MySQL automatically acquires required locks when UPDATE or DELETE statements are executed.
-
-```sql
-START TRANSACTION;
-
-UPDATE accounts
-SET balance = balance + 100
-WHERE accid = 1;
-
-COMMIT;
-```
-
-The lecture refers to this automatic locking as optimistic locking.
-
-Technically, automatic InnoDB write locking is a form of database locking, not true application-level optimistic locking.
-
-## 20.2 Pessimistic Locking
-
-Pessimistic locking assumes that concurrent modification conflicts may occur.
-
-A record is locked before performing the required operation.
-
-## Syntax
-
-```sql
-SELECT *
-FROM table_name
-WHERE condition
-FOR UPDATE;
-```
-
-## Example
-
-```sql
-START TRANSACTION;
-
-SELECT *
-FROM accounts
-WHERE accid = 1
-FOR UPDATE;
-
-UPDATE accounts
-SET balance = balance - 1000
-WHERE accid = 1;
-
-COMMIT;
-```
-
-## Diagram
-
-```text
-         TRANSACTION T1
-
-       START TRANSACTION
-                │
-                ▼
-       SELECT ... FOR UPDATE
-                │
-                ▼
-          ACQUIRE LOCK
-                │
-                ▼
-        Read Current Data
-                │
-                ▼
-         Perform UPDATE
-                │
-                ▼
-              COMMIT
-                │
-                ▼
-           RELEASE LOCK
-```
-
-## 20.3 True Optimistic Locking
-
-(Added Important Point)
-
-Optimistic locking assumes conflicts are uncommon.
-
-It does not acquire a long-lived exclusive lock during the initial read.
-
-A version number is checked when updating the record.
-
-Example:
-
-```sql
-ALTER TABLE accounts
-ADD COLUMN version INT NOT NULL DEFAULT 0;
+Query OK, 0 rows affected (0.00 sec)
 ```
 
 ```sql
-SELECT accid, balance, version
-FROM accounts
-WHERE accid = 1;
+-- Client B (root): the waiting statement now finishes
 ```
 
-Assume the returned version is 0.
+**What it does:** B gets the row with the **new** value, after having waited for the time A took.
 
-```sql
-UPDATE accounts
-SET balance = balance + 1000,
-    version = version + 1
-WHERE accid = 1
-AND version = 0;
+**Expected output:**
+
+```
++--------+------------+--------+
+| deptno | dname      | loc    |
++--------+------------+--------+
+|     40 | OPERATIONS | MUMBAI |
++--------+------------+--------+
+1 row in set (0.00 sec)
 ```
 
-Check affected rows:
+| | Optimistic (automatic) | Pessimistic (`FOR UPDATE`) |
+|---|---|---|
+| Who locks the row | MySQL, **automatically** | The user, **in advance** |
+| When the lock is taken | **After** `UPDATE` / `DELETE` | **Before** (`SELECT ... FOR UPDATE`) |
+| Lock released | on `COMMIT` / `ROLLBACK` | on `COMMIT` / `ROLLBACK` |
+| Use when | normal updates | you read a value, calculate, then update it, and nobody should change it in between |
 
-```sql
-SELECT ROW_COUNT();
-```
+### 9.4 Important extras (added)
 
-- 1 means update successful.
-- 0 means the expected row/version was not found.
-- If another transaction modified the version, reload the record and retry when appropriate.
+- Restore the practice value: `UPDATE dept SET loc = 'BOSTON' WHERE deptno = 40;`
+- `SELECT ... FOR SHARE` (MySQL 8.0) lets others **read** the row but not change it. `FOR UPDATE NOWAIT` returns an error **at once** instead of waiting. `FOR UPDATE SKIP LOCKED` skips locked rows.
+- **Deadlock:** two transactions each wait for a row locked by the other. InnoDB detects it, **rolls back one transaction** (error 1213) and the other continues. The application should retry.
+- **Isolation levels** (how much other transactions are visible). MySQL InnoDB default is `REPEATABLE READ`.
 
-## Diagram
-
-```text
-      TRANSACTION T1             TRANSACTION T2
-
-      Read Account 1             Read Account 1
-      Version = 0                Version = 0
-             │                          │
-             ▼                          │
-      UPDATE WHERE                      │
-      version = 0                       │
-             │                          │
-             ▼                          │
-      Update Successful                 │
-      Version = 1                       │
-             │                          ▼
-             │                   UPDATE WHERE
-             │                   version = 0
-             │                          │
-             │                          ▼
-             │                   Version Mismatch
-             │                   0 Rows Updated
-             │                          │
-             │                          ▼
-             │                   Reload / Retry
-```
-
-## Optimistic vs Pessimistic Locking
-
-| Optimistic Locking | Pessimistic Locking |
-|---|---|
-| Assumes conflicts are uncommon | Assumes conflicts may occur |
-| Uses version checking | Acquires locks before modification |
-| Detects conflicts during update | Prevents conflicting access using locks |
-| May require retries | May require waiting |
-| Suitable for low contention | Useful when concurrent conflicts are frequent |
-| JPA @Version | JPA PESSIMISTIC_WRITE |
-
----
-
-# 21. Lock Wait Timeout and Deadlock
-
-## 21.1 Lock Wait Timeout
-
-If a transaction waits too long for a lock, MySQL may return a lock wait timeout error.
-
-```text
-ERROR 1205 (HY000):
-Lock wait timeout exceeded;
-try restarting transaction
-```
-
-Check timeout:
-
-```sql
-SELECT @@innodb_lock_wait_timeout;
-```
-
-Set timeout for current session:
-
-```sql
-SET SESSION innodb_lock_wait_timeout = 10;
-```
-
-By default, an InnoDB lock wait timeout normally rolls back the failed statement, not necessarily the complete transaction.
-
-The application should handle the error and roll back or retry appropriately.
-
-## 21.2 Deadlock
-
-(Added Important Point)
-
-A deadlock occurs when two or more transactions wait for locks held by each other.
-
-## Diagram
-
-```text
-        TRANSACTION T1          TRANSACTION T2
-        ==============          ==============
-
-        Locks Account 1         Locks Account 2
-               │                       │
-               ▼                       ▼
-        Wants Account 2         Wants Account 1
-               │                       │
-               │                       │
-               └─────────┐   ┌─────────┘
-                         ▼   ▼
-
-                     DEADLOCK
-
-             T1 waits for T2
-             T2 waits for T1
-```
-
-MySQL generally detects the deadlock and rolls back one transaction to allow the other to proceed.
-
-```text
-ERROR 1213 (40001):
-Deadlock found when trying to get lock;
-try restarting transaction
-```
-
-## How to Reduce Deadlocks
-
-- Keep transactions short.
-- Access records in a consistent order.
-- Use suitable indexes.
-- Avoid unnecessary locks.
-- Retry transactions when appropriate.
-
-Check recent InnoDB deadlock information:
-
-```sql
-SHOW ENGINE INNODB STATUS;
-```
-
----
-
-# 22. Transaction Isolation Levels
-
-(Added Important Point)
-
-Transaction isolation levels determine how transactions observe changes made by other concurrent transactions.
-
-MySQL InnoDB supports four standard isolation levels.
-
-## 22.1 Concurrency Problems
-
-### Dirty Read
-
-Reading data modified by another transaction that has not yet committed.
-
-```text
-       T1                          T2
-
-       UPDATE balance = 5000
-                                   READ balance = 5000
-       ROLLBACK
-
-       T2 has read a value
-       that was never committed.
-```
-
-### Non-Repeatable Read
-
-Reading the same row twice within a transaction and receiving different committed values.
-
-```text
-       T1                          T2
-
-       READ balance = 5000
-
-                                   UPDATE balance = 6000
-                                   COMMIT
-
-       READ balance = 6000
-```
-
-### Phantom Read
-
-Executing the same range query twice and seeing additional or missing matching rows.
-
-```text
-       T1                          T2
-
-       SELECT sal > 3000
-       Result: 1 row
-
-                                   INSERT matching row
-                                   COMMIT
-
-       SELECT sal > 3000
-       Result: 2 rows
-```
-
-## 22.2 Isolation Levels Comparison
-
-Standard SQL minimum guarantees:
-
-| Isolation Level | Dirty Read | Non-Repeatable Read | Phantom Read |
+| Level | Dirty read (see uncommitted data) | Non-repeatable read | Phantom rows |
 |---|---|---|---|
-| READ UNCOMMITTED | Possible | Possible | Possible |
-| READ COMMITTED | Prevented | Possible | Possible |
-| REPEATABLE READ | Prevented | Prevented | Possible in SQL standard |
-| SERIALIZABLE | Prevented | Prevented | Prevented |
-
-InnoDB's REPEATABLE READ provides stronger protection than the SQL standard in common cases through consistent snapshots and next-key locking.
-
-## Check Isolation Level
+| `READ UNCOMMITTED` | possible | possible | possible |
+| `READ COMMITTED` | not possible | possible | possible |
+| `REPEATABLE READ` (default) | not possible | not possible | mostly not possible in InnoDB |
+| `SERIALIZABLE` | not possible | not possible | not possible |
 
 ```sql
 SELECT @@transaction_isolation;
 ```
 
-Default InnoDB isolation level:
+**What it does:** Shows the isolation level of the current session.
 
-```text
-REPEATABLE-READ
+**Expected output:**
+
 ```
-
-## Change Isolation Level
-
-```sql
-SET SESSION TRANSACTION ISOLATION LEVEL
-READ COMMITTED;
-```
-
-Other levels:
-
-```sql
-SET SESSION TRANSACTION ISOLATION LEVEL
-READ UNCOMMITTED;
-```
-
-```sql
-SET SESSION TRANSACTION ISOLATION LEVEL
-REPEATABLE READ;
-```
-
-```sql
-SET SESSION TRANSACTION ISOLATION LEVEL
-SERIALIZABLE;
++-------------------------+
+| @@transaction_isolation |
++-------------------------+
+| REPEATABLE-READ         |
++-------------------------+
+1 row in set (0.00 sec)
 ```
 
 ---
 
-# 23. Transaction Management using JDBC
+## 10. Transactions from a Java Application (JDBC)
 
-JDBC provides methods to manage database transactions from a Java application.
+A Java application does not type `START TRANSACTION`. It talks to the RDBMS through **JDBC** (Java Database Connectivity). JDBC sends the **SQL** to the database and brings the **result** back. The SQL transaction commands have a matching JDBC call:
 
-## Architecture
-
-```text
-       +--------------------+
-       |  Java Application  |
-       +--------------------+
-                 │
-                 │ JDBC API
-                 ▼
-       +--------------------+
-       |    JDBC Driver     |
-       +--------------------+
-                 │
-                 │ SQL Query
-                 ▼
-       +--------------------+
-       |    MySQL Server    |
-       +--------------------+
-                 │
-                 ▼
-       +--------------------+
-       |  InnoDB Database   |
-       +--------------------+
+```mermaid
+flowchart LR
+    J["Java App"] -- "SQL" --> JD["JDBC"]
+    JD -- "SQL" --> R["RDBMS"]
+    R -- "Result" --> JD
+    JD -- "Result" --> J
 ```
 
-## SQL Commands vs JDBC Methods
-
-| SQL Command | JDBC Method |
+| SQL command | JDBC call (`con` is the `Connection` object) |
 |---|---|
-| Disable autocommit | con.setAutoCommit(false) |
-| COMMIT | con.commit() |
-| ROLLBACK | con.rollback() |
-| SAVEPOINT | con.setSavepoint() |
-| ROLLBACK TO SAVEPOINT | con.rollback(savepoint) |
-| RELEASE SAVEPOINT | con.releaseSavepoint(savepoint) |
-| SET TRANSACTION ISOLATION LEVEL | con.setTransactionIsolation(level) |
+| `START TRANSACTION;` | `con.setAutoCommit(false);` |
+| `COMMIT;` | `con.commit();` |
+| `ROLLBACK;` | `con.rollback();` |
 
-## Important JDBC Methods
-
-```text
-setAutoCommit(boolean)
-    Argument : true or false
-    Returns  : void
-    Purpose  : Enable or disable automatic commit.
-
-getAutoCommit()
-    Argument : None
-    Returns  : boolean
-    Purpose  : Check autocommit status.
-
-commit()
-    Argument : None
-    Returns  : void
-    Purpose  : Commit the current transaction.
-
-rollback()
-    Argument : None
-    Returns  : void
-    Purpose  : Roll back the current transaction.
-
-setSavepoint(String name)
-    Argument : Savepoint name
-    Returns  : Savepoint
-    Purpose  : Create a named savepoint.
-
-rollback(Savepoint sp)
-    Argument : Savepoint object
-    Returns  : void
-    Purpose  : Roll back to the specified savepoint.
-
-releaseSavepoint(Savepoint sp)
-    Argument : Savepoint object
-    Returns  : void
-    Purpose  : Remove the specified savepoint.
-
-setTransactionIsolation(int level)
-    Argument : Isolation level constant
-    Returns  : void
-    Purpose  : Configure transaction isolation.
+```
+ START TRANSACTION;        con.setAutoCommit(false);
+     ...                       ...   (executeUpdate calls)
+ COMMIT;      OR           con.commit();      OR
+ ROLLBACK;                 con.rollback();
 ```
 
-## JDBC Example: Money Transfer
-
-Assume con is an open JDBC connection dedicated to this operation.
-
-```java
-String debit =
-    "UPDATE accounts SET balance = balance - ? " +
-    "WHERE accid = ? AND balance >= ?";
-
-String credit =
-    "UPDATE accounts SET balance = balance + ? " +
-    "WHERE accid = ?";
-
-BigDecimal amount = new BigDecimal("5000.00");
-
-// Disable automatic commit
-con.setAutoCommit(false);
-
-try (PreparedStatement ps1 = con.prepareStatement(debit);
-     PreparedStatement ps2 = con.prepareStatement(credit)) {
-
-    // Deduct money from account 1
-    ps1.setBigDecimal(1, amount);
-    ps1.setInt(2, 1);
-    ps1.setBigDecimal(3, amount);
-
-    if (ps1.executeUpdate() != 1) {
-        throw new SQLException(
-            "Invalid account or insufficient balance");
-    }
-
-    // Credit money to account 2
-    ps2.setBigDecimal(1, amount);
-    ps2.setInt(2, 2);
-
-    if (ps2.executeUpdate() != 1) {
-        throw new SQLException(
-            "Destination account not found");
-    }
-
-    // Save both operations
-    con.commit();
-
-    System.out.println("Transfer successful");
-
-} catch (SQLException e) {
-
-    // Discard uncommitted operations
-    con.rollback();
-
-    throw e;
-}
-```
-
-Required imports:
-
-```java
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.SQLException;
-import java.math.BigDecimal;
-```
-
-The connection owner should close the connection or safely restore its original settings after the transaction is completed.
-
-## JDBC Transaction Flowchart
-
-```text
-       Get Database Connection
-                  │
-                  ▼
-       con.setAutoCommit(false)
-                  │
-                  ▼
-         Execute Debit Query
-                  │
-                  ▼
-         Execute Credit Query
-                  │
-                  ▼
-          /---------------\
-         / Both successful?\
-         \                 /
-          \---------------/
-             │         │
-           YES         NO
-             │         │
-             ▼         ▼
-        con.commit()  con.rollback()
-             │         │
-             ▼         ▼
-          Success    Failure
-             │         │
-             └────┬────┘
-                  ▼
-        Release JDBC Resources
-```
-
-## Spring Boot Transaction Management
-
-(Added Important Point)
-
-Spring provides declarative transaction management using @Transactional.
-
-```java
-@Transactional
-public void transferMoney() {
-
-    debitAccount();
-
-    creditAccount();
-}
-```
-
-Spring normally commits the transaction when the method completes successfully and rolls back for unchecked exceptions by default.
-
-Rollback for checked exceptions can be configured:
-
-```java
-@Transactional(rollbackFor = Exception.class)
-```
+(The JDBC calls are shown only to explain the connection; they are studied in detail in the Java database programming topic.)
 
 ---
 
-# 24. Important Interview Questions
-
-## Q1. What is a group function?
-
-A group function operates on multiple rows and returns one aggregate value for each group.
-
-Examples: SUM(), AVG(), COUNT(), MAX() and MIN().
-
-## Q2. What is the difference between single-row and group functions?
-
-Single-row functions return one result for each input row.
-
-Group functions return one result for each group of rows.
-
-## Q3. What is the difference between COUNT(*) and COUNT(column)?
-
-COUNT(*) counts all rows.
-
-COUNT(column) counts only non-NULL values.
-
-## Q4. Does AVG() consider NULL values?
-
-No. AVG() ignores NULL values but includes zero.
-
-## Q5. What is GROUP BY?
-
-GROUP BY combines rows having the same grouping values and allows aggregate calculations for each group.
-
-## Q6. Can GROUP BY be used without aggregate functions?
-
-Yes. It can be used to obtain unique combinations of grouped values.
-
-## Q7. Can aggregate functions be used in WHERE?
-
-No, aggregate functions cannot directly be used in WHERE at the same query level.
-
-Use HAVING or a suitable subquery.
-
-## Q8. What is the difference between WHERE and HAVING?
-
-WHERE filters rows before grouping.
-
-HAVING filters groups after grouping.
-
-## Q9. Can HAVING be used without GROUP BY?
-
-Yes. An aggregate query without GROUP BY treats the matching rows as one group.
-
-## Q10. Does GROUP BY automatically sort the result?
-
-No. Use ORDER BY to guarantee sorting.
-
-## Q11. What is a transaction?
-
-A transaction is a set of database operations executed as a single logical unit of work.
-
-## Q12. What are ACID properties?
-
-Atomicity, Consistency, Isolation and Durability.
-
-## Q13. What is the difference between COMMIT and ROLLBACK?
-
-COMMIT accepts transaction changes permanently.
-
-ROLLBACK discards uncommitted changes.
-
-## Q14. What is autocommit?
-
-Autocommit automatically commits successful standalone statements.
-
-It is enabled by default in MySQL.
-
-## Q15. What is a savepoint?
-
-A savepoint is a named rollback point inside a transaction that supports partial rollback.
-
-## Q16. Can we roll back after COMMIT?
-
-No. A normal ROLLBACK cannot undo already committed changes.
-
-## Q17. What is an implicit commit?
-
-An implicit commit occurs when MySQL automatically commits an active transaction while executing certain statements.
-
-## Q18. Can TRUNCATE be rolled back in MySQL?
-
-No. TRUNCATE TABLE causes an implicit commit.
-
-## Q19. What is row-level locking?
-
-Row-level locking controls conflicting concurrent access to individual database records.
-
-## Q20. What is pessimistic locking?
-
-Pessimistic locking acquires a lock before modifying a record to prevent conflicting concurrent operations.
-
-## Q21. What is optimistic locking?
-
-Optimistic locking checks whether a record has changed since it was read, usually using a version number.
-
-## Q22. What is a deadlock?
-
-A deadlock occurs when transactions wait for each other's locks and cannot proceed.
-
-## Q23. What is MVCC?
-
-Multi-Version Concurrency Control allows transactions to read appropriate versions of data while other transactions modify records.
-
-## Q24. What is the difference between Undo Log and Redo Log?
-
-Undo Log supports rollback and earlier row versions.
-
-Redo Log supports crash recovery and durability.
-
-## Q25. What is the default isolation level of MySQL InnoDB?
-
-REPEATABLE READ.
-
-## Q26. Which JDBC methods are used for transaction management?
-
-setAutoCommit(false), commit(), rollback() and setSavepoint().
-
-## Q27. Which storage engine supports transactions in MySQL?
-
-InnoDB supports transactions, ACID properties, row-level locking and MVCC.
-
-MyISAM does not support transactional rollback.
-
-## Q28. Does every SQL error automatically roll back the entire transaction?
-
-No. Some errors roll back only the failed statement.
-
-The application should explicitly manage rollback when necessary.
+## Additional Important Points
+
+- **`COUNT(*)` vs `COUNT(col)`:** `COUNT(*)` counts rows. `COUNT(col)` counts non-NULL values. `COUNT(DISTINCT col)` counts different non-NULL values.
+- **`AVG` and `NULL`:** `AVG(col)` ignores NULL rows, so it divides by the number of non-NULL values. Use `AVG(IFNULL(col,0))` if NULL should mean 0.
+- **`SUM` of no rows** (or of all NULL) is `NULL`, but `COUNT` is 0.
+- **`GROUP BY` and `NULL`:** all NULL values go into one group.
+- **Group order:** do not depend on the order of groups. Use `ORDER BY`.
+- **Condition on a group function** → `HAVING`. **Condition on a normal column** → `WHERE`.
+- **A `SELECT` column must be grouped:** every selected column that is not inside a group function must be in `GROUP BY` (`ONLY_FULL_GROUP_BY`).
+- **Rows affected / matched:** `UPDATE ... Rows matched: 1 Changed: 1` tells how many rows were found and how many really changed.
+- **Always `COMMIT` or `ROLLBACK`** when you are done, otherwise the row locks stay and block other users.
+- **Keep transactions short** to reduce waiting and deadlocks.
+- A transaction can contain only **DML** (`INSERT`, `UPDATE`, `DELETE`) and `SELECT ... FOR UPDATE`. A DDL statement ends the transaction with an automatic `COMMIT`.
+- `ROLLBACK TO savepoint` does **not** end the transaction; `ROLLBACK` does.
 
 ---
 
-# Quick Revision
+## Important Clarifications
 
-```text
-GROUP FUNCTIONS
-    SUM()       → Total
-    AVG()       → Average
-    MAX()       → Maximum
-    MIN()       → Minimum
-    COUNT()     → Count
+| Topic | Clarification |
+|---|---|
+| "Cannot select a column along with a group function" | This is the ANSI rule. MySQL enforces it through `ONLY_FULL_GROUP_BY` (ON by default in 8.0). Without that mode, MySQL accepts it but the column shows an arbitrary row's value. |
+| `HAVING` and aliases | MySQL lets `HAVING` and `ORDER BY` use a select alias, but this is an extension. Standard SQL does not allow an alias in `HAVING`. |
+| Order of groups | With `GROUP BY`, older MySQL (5.7) sorted the groups. MySQL 8.0 does **not** sort, so use `ORDER BY`. |
+| "Consistency" (ACID) | Means the database moves from one **valid** state to another and keeps its rules (constraints). Seeing the same data to all clients after commit is a result of it. |
+| "Isolation" (ACID) | Concurrent transactions do not see each other's **uncommitted** changes. |
+| Temporary table for each transaction | A teaching model. InnoDB actually changes the rows and keeps old versions in an **undo log** (MVCC), so that other clients can read the old values. |
+| "Optimistic locking" | Here it means MySQL's automatic row lock after an update/delete. In general database books, *optimistic locking* usually means **no lock at all**: a version column is checked at update time and the update fails if somebody changed the row. The automatic row lock of InnoDB is closer to *pessimistic* locking. |
+| `COMMIT WORK`, `ROLLBACK WORK` | `WORK` is an optional ANSI keyword. `COMMIT` and `ROLLBACK` work the same. |
+| Lock wait timeout | Error 1205 means only that the **statement** waited too long (default 50 s). The transaction stays open, and the locks held earlier stay. |
+| `INT(4)` / `DESC dept` | Output of `DESCRIBE` shows `int` in MySQL 8.0.19. The `(4)` display width is deprecated. |
+| `EXIT` | Ends the session and rolls back the open transaction. |
 
-SELECT CLAUSES
-    WHERE       → Filter rows
-    GROUP BY    → Group rows
-    HAVING      → Filter groups
-    ORDER BY    → Sort result
-    LIMIT       → Restrict result
+---
 
-TRANSACTION COMMANDS
-    START TRANSACTION → Start transaction
-    COMMIT            → Accept changes
-    ROLLBACK          → Discard changes
-    SAVEPOINT         → Create rollback point
+## Interview Questions
 
-ACID
-    A → Atomicity
-    C → Consistency
-    I → Isolation
-    D → Durability
+**1. What are group functions? Name five.**
+Functions that take the values of many rows and return one value: `COUNT`, `SUM`, `AVG`, `MAX`, `MIN`. Also called multi-row or aggregate functions.
 
-INNODB INTERNALS
-    Undo Log    → Rollback and earlier versions
-    Redo Log    → Crash recovery
-    Buffer Pool → Cache database pages
-    MVCC        → Consistent concurrent reads
-    Locks       → Control conflicting operations
+**2. How do group functions treat `NULL`?**
+They ignore `NULL` values (except `COUNT(*)`).
 
-LOCKING
-    Optimistic  → Version checking
-    Pessimistic → Acquire lock before modification
+**3. What are the limitations of group functions?**
+Cannot select a column or a single-row function with them (without `GROUP BY`), cannot use them in `WHERE`, cannot nest one in another.
 
-JDBC
-    setAutoCommit(false) → Manual transaction
-    commit()             → Accept changes
-    rollback()           → Discard changes
+**4. What is `GROUP BY`? What is the rule for the `SELECT` list?**
+It divides the rows into groups and gives one result row per group. A selected column outside a group function must be in `GROUP BY`. A grouped column need not be selected.
+
+**5. What is the difference between `WHERE` and `HAVING`?**
+`WHERE` filters rows before grouping and cannot use group functions. `HAVING` filters groups after grouping and can use group functions.
+
+**6. Write a query to find the department with the highest total salary.**
+`SELECT deptno, SUM(sal) AS s FROM emp GROUP BY deptno ORDER BY s DESC LIMIT 1;`
+
+**7. What is the execution order of the `SELECT` clauses?**
+`FROM`, `WHERE`, `GROUP BY`, `HAVING`, `SELECT`, `ORDER BY`, `LIMIT`.
+
+**8. What is a transaction? What are the ACID properties?**
+A set of DML queries executed as one unit. Atomicity, Consistency, Isolation, Durability.
+
+**9. What is `autocommit`?**
+A MySQL variable (default 1) that saves every DML statement immediately. With `0`, a transaction is always open until `COMMIT` or `ROLLBACK`.
+
+**10. What happens to an open transaction if a DDL statement is executed, or if the client exits?**
+A DDL statement commits it automatically. `EXIT` or a failure rolls it back.
+
+**11. What is a savepoint?**
+A marker inside a transaction. `ROLLBACK TO savepoint` undoes only the work done after it. `COMMIT` still saves the whole transaction.
+
+**12. What is row locking? Optimistic vs pessimistic?**
+A row changed in a transaction is locked for other users until `COMMIT`/`ROLLBACK`. Here: MySQL locks automatically after the update (optimistic). With `SELECT ... FOR UPDATE` the user locks the row in advance (pessimistic).
+
+**13. What does "Lock wait timeout exceeded" mean?**
+A statement waited for a locked row longer than `innodb_lock_wait_timeout` (50 s by default).
+
+**14. How are transaction commands written in JDBC?**
+`con.setAutoCommit(false)`, `con.commit()`, `con.rollback()`.
+
+---
+
+## Learning Outcomes
+
+After Day 6 you can:
+
+- Use `COUNT`, `SUM`, `AVG`, `MAX` and `MIN`, and explain how they treat `NULL`.
+- Explain the limitations of group functions and the role of `ONLY_FULL_GROUP_BY`.
+- Write `GROUP BY` queries on one and many columns, and explain the steps the server follows.
+- Combine `GROUP BY` with `WHERE`, `HAVING`, `ORDER BY` and `LIMIT`, and say which clause to use for which condition.
+- Explain what a transaction is, the ACID properties, and use `START TRANSACTION`, `COMMIT`, `ROLLBACK` and `autocommit`.
+- Use savepoints to cancel part of a transaction.
+- Explain isolation, row locking, optimistic and pessimistic locking, and the lock wait timeout.
+- Map SQL transaction commands to the JDBC calls.
+
+---
+
+## Repository Contents
+
 ```
-
----
-
-## References
-
-- Day 6 classroom lecture – Document 37.pdf
-- MySQL 8.0 Database Technologies
-- Additional MySQL InnoDB, JDBC and Spring transaction concepts
+Day6/
+ ├── README.md          – this file
+ ├── day08.md           – notes: group functions, limitations, sql_mode
+ ├── day10.md           – notes: GROUP BY, HAVING, ORDER BY, LIMIT, transactions
+ ├── day11.md           – notes: autocommit, DDL commit, savepoints
+ ├── day12.md           – notes: row locking, optimistic and pessimistic locking
+ └── classwork-db.sql   – books, dept, emp, bonus, salgrade, dummy tables
+```
