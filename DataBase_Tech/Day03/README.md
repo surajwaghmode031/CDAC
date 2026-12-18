@@ -1,4 +1,4 @@
-# Day 3 – Database Technologies (MySQL) – Part 2: DISTINCT, LIMIT, ORDER BY and WHERE
+# Day 3 – Database Technologies (MySQL) DISTINCT, LIMIT, ORDER BY and WHERE
 
 ## Topics Covered
 
