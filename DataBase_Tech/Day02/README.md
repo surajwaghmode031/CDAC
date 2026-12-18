@@ -1,4 +1,4 @@
-# Day 2 – Database Technologies (MySQL) – Part 1: Data Types, CREATE TABLE, INSERT and SELECT
+# Day 2 – Database Technologies (MySQL)Data Types, CREATE TABLE, INSERT and SELECT
 
 ## Topics Covered
 
